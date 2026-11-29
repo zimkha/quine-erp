@@ -72,4 +72,4 @@ export QUINE_DB_PASSWORD=$(openssl rand -hex 16)
 docker compose up -d --build                           # Postgres + app on 127.0.0.1:18080
 ```
 
-The application refuses to start without `QUINE_DB_PASSWORD`. See `CLAUDE.md` for details.
+Compose stops with the name of any missing variable (`QUINE_DB_PASSWORD` has no default). See `CLAUDE.md` for details.

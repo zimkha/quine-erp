@@ -132,7 +132,7 @@ class UserRepositoryAdapterIT extends PostgresIntegrationTest {
   }
 
   /**
-   * Login is unauthenticated, so the lookup must use the unique index on
+   * Registration is public and unauthenticated, so the lookup must use the unique index on
    * lower(email): with enough rows the planner picks it, which it cannot do
    * for a comparison on the bare column.
    */
