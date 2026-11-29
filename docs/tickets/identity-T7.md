@@ -1,8 +1,37 @@
 # T7: Identity: authenticated users and the real current tenant
 
-- **Status:** drafted by the BA against `main` at `a708069` (2026-10-02). Product owner answered questions 1–5 on 2026-10-02. **Architect: validated with changes (2026-10-02, checked against `a708069`).** The changes are applied below. **Sequencing: hybrid (decided 2026-10-02 on the BA's recommendation): T7a and T7c now; T7b and T8 later, but before any real (non-local) deployment.** Small product-owner confirmations remain, listed at the end. **Implementation status: T7a implemented; T7c implemented (registration creates the owner in the same transaction; the Postman collection is updated; the owner can log in since T7b-1, and the token is not honoured by any route until T7b-2); T7b-1 implemented (login and token issue, A17 credentials; no Spring Security chain yet); T7b-2 not started.**
+- **Status:** drafted by the BA against `main` at `a708069` (2026-10-02); Architect validated with changes (2026-10-02). **Superseded in part on 2026-11-29 by the PO decision of 2026-10-28, reconfirmed on 2026-11-29 (Keycloak) and by T11 (`store-isolation.md`).** Keycloak handles identity (accounts, passwords, token issue and signing); Spring Security validates Keycloak tokens as an OAuth2 resource server; `identity` (PostgreSQL) owns user ↔ tenant ↔ store memberships and business roles. Tenant and store are resolved from the database by the token `sub`, never from a claim. **Implementation status:** T7a and T7c implemented and kept (T7c is amended by T7c'); T7b-0 (`web-shared`) implemented and kept; **T7b-1 implemented, then withdrawn by T11-0**; **T7b-2 cancelled** (replaced by T11b + T11c-2); T7d folded into T7c'. See "Amendment of 2026-11-29" below, which prevails over every earlier section.
 - **Workflow:** BA → Architect → Developer → Lead Developer (see `CLAUDE.md`).
 - **Sources:** the "T7" follow-ups in `tenant-scoping-T1-T4.md`, `endpoints-T5.md` and `cross-module-conventions-T6.md`.
+
+## Amendment of 2026-11-29: Keycloak supersedes the home-made login
+
+Source: PO decision of 2026-10-28 (Keycloak + Spring Security + memberships in PostgreSQL), reconfirmed on 2026-11-29; `store-isolation.md` (T11), Architect validation of 2026-11-29. This amendment prevails over every other section of this ticket.
+
+**Superseded sections (kept for history, no longer requirements):** "T7b: authentication (deferred)"; "T7b, detail and adjustments" sections 1 to 8 and 10; in section 9, everything about HS256, `QUINE_JWT_SECRET`, the login use case, `PasswordAttempt`/`PasswordVerifier`, BCrypt truncation, the `tenantId` claim validator and the `quine-tenant` audience; in "Acceptance criteria", the criteria "Login failure", "Fail closed" (the `QUINE_JWT_SECRET` half), "Deferral guard (T7a)", and every mention of `POST /api/auth/login`; in "Risks", "single symmetric signing key" and "no rate limiting or lockout on login" (now Keycloak brute-force detection, a realm setting).
+
+**Decisions changed**
+
+| # | Was | Now |
+|---|---|---|
+| 1 | Our own e-mail and password, stored and verified by `identity` | **Keycloak** holds accounts and passwords and issues tokens. `identity` stores no password and no hash. |
+| 5 | One user belongs to exactly one tenant | **Unchanged.** |
+| 6 | `OwnerRegistrar.register(tenantId, email, password)` | `OwnerRegistrar.register(OwnerRegistration)`, a record `(TenantId, StoreId headquartersId, String email, String password)` with a masked `toString()`. Same position (after `save`, before `publish`), same transaction. The adapter also creates the Keycloak account and registers its compensation (T7c'). |
+| 7 | `identity` owns token verification and the `CurrentTenantProvider` reading the `tenantId` claim; public routes: register and login | Module boundaries unchanged (`organization` and `identity` never reference each other; `bootstrap` composes). `identity` owns the **`sub` → user resolution** (authentication converter) and the real `CurrentTenantProvider` and `CurrentStoreProvider`. The `SecurityFilterChain` stays in `bootstrap`; the only public route is `POST /api/organizations`. |
+| 9 | 401 before 400 on tenant endpoints | Unchanged. An unknown `sub` is refused in the chain (401 before 400). |
+| 10 | Seed through registration plus login | Seed through registration, then a **Keycloak** token (dev-only direct-grant client in the dev realm, for Postman and the ITs). No dev token endpoint. The `smoke` profile and `SmokeController` are deleted in T11c-2. |
+| 11 | HS256 JWT signed by us, `QUINE_JWT_SECRET`, `tenantId` claim, `POST /api/auth/login`, BCrypt | **Keycloak tokens (RS256, JWKS)** validated by `NimbusJwtDecoder.withJwkSetUri` + issuer validator (`QUINE_OIDC_ISSUER_URI`, compared exactly) + audience `quine-api`, keys fetched from `QUINE_OIDC_JWK_SET_URI`. The app refuses to start without them. All claims except `sub` are ignored, including `tenantId`, `storeId`, `realm_access` and `resource_access`. Token lifetime and refresh are realm settings. |
+| 12 | `@Size(min=12, max=72)` because of BCrypt | The contract of `ownerPassword` is **unchanged** (T11 Q14); the 72 bound no longer comes from BCrypt. The realm password policy must never be stricter than `PlainPassword` (pinned by a test). |
+
+**T7b-1 removal: slice T11-0.** Deletes the login, the token issue, `QUINE_JWT_SECRET` and their tests, Postman folder 7 and the docs (inventory in the Architect validation of T11, `store-isolation.md`). Keeps the A17 work, `Email.parse`, the `lower(email)` queries and `WWW_AUTHENTICATE_VALUE`. `INVALID_CREDENTIALS` is retired.
+
+**T7b-2: cancelled, replaced by T11b + T11c-2.** These decisions of section 9 carry over unchanged: named catch-all tenant chain with an explicit order constant; qualified `JwtDecoder`; `setJwtValidator` composed with `JwtValidators.createDefault()`; CSRF, sessions, form login, HTTP Basic and logout disabled; `DispatcherType.ERROR` permitted; one parameterised entry point (never `BearerTokenAuthenticationEntryPoint`), header exactly `Bearer realm="quine-erp"`, standard body, `TenantNotResolvedException.MESSAGE` made public; `AccessDeniedHandler` with `ACCESS_DENIED` (unit-tested only); `UserDetailsServiceAutoConfiguration` excluded; `PublicRoutes` plus a full-context route-walking IT; `access_token` query parameter ignored; Jackson 3 `JsonMapper` in the servlet writer (`web-shared`); starter `spring-boot-starter-security-oauth2-resource-server` in `bootstrap` only; tenant activation controller behind `quine.organization.tenant-activation.enabled`, **off by default** (replaces A16).
+
+**T7c' (amends T7c): registration creates the Keycloak account.** In `CreateOwnerHandler`: e-mail and single-owner rules in the database, then `IdentityProviderAccounts.create(email, password)` returning the `IdentitySubject` (the `Location` of Keycloak's 201), then `User` with `identity_subject`, then the headquarters membership (T11a). Compensation: a `TransactionSynchronization` deletes the account on rollback or unknown outcome, and fails fast if no transaction is active. Keycloak 409 → `EMAIL_ALREADY_EXISTS`, never a deletion. Keycloak unavailable or failing → 503 `IDENTITY_PROVIDER_UNAVAILABLE` (shared `DependencyUnavailableException`, mapped once in `GenericExceptionAdvice`). Account attribute `quine_managed=true` for a later reconciliation (hardening group). Migration `identity` V3: drop `password_hash` and its CHECK, add `identity_subject VARCHAR(255) NOT NULL` with a unique index (local databases with existing users are reset). Deletes `PasswordHash`, `PasswordHasher`, `BcryptPasswordHasher`, `spring-security-crypto`. Adds the Keycloak compose service, the dev realm file (no secret; `${env.…}` placeholders) and the Testcontainers support. T11 criteria 9–11 and 26–27 belong to T7c'. **T7d is folded into T7c'** (there is no hash to migrate: no deployed database exists, and Keycloak cannot verify BCrypt hashes natively).
+
+**PO answers of 2026-11-08, re-read:** PO-1 still holds, from T11b + T11c-2 until T9c+T9d. PO-2 is superseded (token lifetime and refresh are Keycloak realm settings). PO-3 is amended: login throttling is Keycloak brute-force detection (configuration); registration rate limiting, a separate migration role, TLS/HSTS and Keycloak orphan reconciliation stay in the hardening group.
+
+**Order:** T11-0 → T11a → T11c-1 → T7c' → T11b + T11c-2 → T8. See `store-isolation.md`.
 
 ## User story
 
@@ -343,7 +372,7 @@ Risks added by T7b:
 - Roles and permissions inside a tenant, and 403 for "authenticated but not allowed" (T8).
 - A platform-admin identity and the platform path for activate, close, suspend and reinstate (T9).
 - Postgres row-level security (T10).
-- Password reset, e-mail verification, social or company login, MFA, token refresh and revocation, rate limiting, inviting more users (separate tickets).
+- Password reset, e-mail verification, MFA, social or company login, token refresh and lifetime, login throttling: Keycloak realm configuration, not application code. Inviting more users and deactivating users: the "user management" ticket.
 - Registration by invitation or by a platform admin (decision 2).
 - A user belonging to several tenants (decision 5).
 - Changing `code` values or the `ApiErrorResponse` shape.

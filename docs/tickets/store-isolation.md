@@ -1,6 +1,6 @@
 # T11 : Isolation par store, authentification Keycloak et choix du store
 
-- **Statut :** amendé par le BA (2026-10-28), **validation Architecte en attente**. Rédigé à l'origine par le BA contre la branche `feature/t7c-registration-creates-owner` (2026-10-28), puis amendé le même jour pour intégrer la décision d'architecture du PO (Keycloak + Spring Security + appartenances en PostgreSQL). Questions PO ouvertes en fin de document ; le ticket avance sur les réponses suggérées. Le numéro T11 est provisoire (T8, T9 et T10 sont déjà réservés).
+- **Statut :** amendé par le BA (2026-10-28). **Décision Keycloak reconfirmée par le PO le 2026-11-29. Architecte : validé avec modifications (2026-11-29, vérifié contre `main` à `d35785c`) ; voir « Validation Architecte (2026-11-29) », qui prévaut sur toute autre section en cas de désaccord.** Rédigé à l'origine par le BA contre la branche `feature/t7c-registration-creates-owner` (2026-10-28), puis amendé le même jour pour intégrer la décision d'architecture du PO (Keycloak + Spring Security + appartenances en PostgreSQL). Questions PO ouvertes en fin de document ; le ticket avance sur les réponses suggérées. Le numéro T11 est provisoire (T8, T9 et T10 sont déjà réservés).
 - **Workflow :** BA → Architecte → Développeur → Lead Developer (voir `CLAUDE.md`).
 - **Sources :** exigence produit du 2026-10-28 ; décision d'architecture du PO du 2026-10-28 (ci-dessous) ; `identity-T7.md` (amendé le même jour : décisions 5, 7, 11 ; T7b remplacé) ; `tenant-scoping-T1-T4.md` ; `endpoints-T5.md` ; `cross-module-conventions-T6.md`.
 - **Découpe :** ce ticket regroupe trois sous-tickets livrables séparément (T11a, T11b, T11c). T11b et la partie « réelle » de T11c remplacent le T7b d'origine. Ordre de livraison en section « Découpe et séquencement ».
@@ -23,6 +23,106 @@ L'exigence produit est **inchangée** : un utilisateur connecté à un store ne 
 - La règle « le store ne vient jamais d'un en-tête » est **précisée** : un en-tête peut exprimer une **demande** de store, jamais une autorité. Le store courant n'existe qu'après vérification du rattachement en base (voir « Expression du store actif »).
 
 **Ce qui est conservé :** T11a (avec la clé de liaison vers l'identité Keycloak), la règle d'isolation, l'indiscernabilité 404, les risques de séquencement.
+
+## Validation Architecte (2026-11-29)
+
+**Verdict : T11a, T11c-1, T7c' et T11b + T11c-2 validés avec modifications. Aucun rejet.** Cette section prévaut sur toutes les autres. Les amendements correspondants sont dans `identity-T7.md` (« Amendment of 2026-11-29 ») et `platform-admin-T9.md` (« Amendment of 2026-11-29 »).
+
+Trois changements de structure :
+- **Nouvelle tranche T11-0 (retrait du login maison)**, démarrable maintenant, avant T11a.
+- **La partie `identity_subject` de T11a passe dans T7c'** : le sujet est créé `NOT NULL` dès le départ, sans phase nullable.
+- **Pas de clé étrangère inter-schémas** (A2, option 2) : pas de migration `organization` V4 ; le point 2 de la règle d'isolation et le critère 34 sont amendés.
+
+### Corrections contre le code
+
+1. **Le constat 7 est faux** : T7b-1 est mergé (PR #20) : `POST /api/auth/login`, `NimbusJwtEncoder` HS256, refus au démarrage sans `QUINE_JWT_SECRET`, compose et dossier Postman « 7. Login (T7b-1) ». Il est retiré par T11-0.
+2. **Décisions de T7 amendées :** 1 et 11 remplacées ; 6, 7, 10 et 12 amendées ; 5 inchangée (le statut citait « 5, 7, 11 » et la section Impact « 1 et 11 »).
+3. **Collisions de numéros de migration :** `organization` V4 est réservé par T9 (round 2, A-3 : V4 à V6) ; `identity` V2 était réservé par T9 A1. Résolution : T11 n'ajoute aucune migration `organization` ; `identity` V2 = T11a, V3 = T7c' ; T9 ne fige plus ses numéros `identity`.
+4. **Constat 8 :** il n'y a pas de « plan de migration » du hash dans `identity-T7.md`, et Keycloak ne vérifie pas nativement les hashs BCrypt. Le plan devient : on n'hache plus, on supprime la colonne, on réinitialise les bases locales (T7c'). T7d est absorbé par T7c'.
+5. **Critère 24 :** après le retrait du login, `POST /api/auth/login` **sans jeton répond 401** (la chaîne refuse par défaut, chemins non mappés compris) ; avec un jeton valide, 404.
+6. **Critère 28** exige un statut `User` qui n'existe pas (Q15 le reporte) : il passe au ticket « gestion des utilisateurs ». T11b couvre seulement « `sub` inconnu → 401 ».
+7. **Critère 34 et point 2 de la règle d'isolation** sont intenables sans FK inter-schémas (rejetée). Garantie de remplacement : le store ne vient que d'un fournisseur vérifié ou du port `StoreDirectory`, les signatures de repository exigent `(tenantId, storeId)`, et l'IT cross-store est obligatoire. Risque résiduel accepté, repris par T10 (RLS). Précédent : T9 A-2 (`actor_id` sans FK inter-schémas).
+8. `StoreId` est dans `com.zim.organization.domain.valueobject` et utilisé dans 34 fichiers d'`organization` : déplacement mécanique mais non trivial (A1).
+9. `STORE_NOT_FOUND` n'existe pas aujourd'hui ; `organization` répond `STORE_DOES_NOT_BELONG_TO_ORGANIZATION` sur ses propres routes. Les deux codes sont distincts, à documenter.
+10. `TenantNotResolvedException.MESSAGE` est package-private : à rendre public pour le point d'entrée de T11b. Réutiliser `GenericExceptionAdvice.WWW_AUTHENTICATE_VALUE`.
+11. L'id du siège est disponible dans `RegisterOrganizationHandler` avant `ownerRegistrar.register(...)` : A4 faisable sans réordonner.
+12. Les questions A1–A10 entrent en collision avec celles de T7 et T9 : les préfixer `T11-A1`, etc. Q4 et Q8 n'existent pas.
+
+### Décisions sur les questions Architecte
+
+| # | Décision |
+|---|---|
+| **A1** | **`StoreId` passe dans `shared`** (`com.zim.shared.domain.StoreId`, même record avec `generate()` et `from()`, comme `TenantId`), en T11a. La copie d'`organization` est supprimée et ses 34 fichiers ré-importés. Les modules métier le réutilisent. |
+| **A2** | **Option 2, pas de FK inter-schémas** (elle rendrait les migrations et les IT d'un module dépendants du schéma `organization`). Port `identity/application/port/StoreDirectory` : `Optional<StoreSnapshot> find(TenantId, StoreId)` et `List<StoreSnapshot> findAll(TenantId, Collection<StoreId>)`, avec `StoreSnapshot(StoreId id, String code, String name, boolean active)`. Adaptateur `OrganizationStoreDirectory` dans `bootstrap`, sur un nouveau handler en lecture d'`organization`, `FindTenantStoresHandler(TenantStoresQuery(tenantId, Set<StoreId>))`, servi par `idx_stores_tenant_id_id` (existant). En base, la table d'appartenance garde seulement la FK composite `(user_id, tenant_id)` vers `identity.users (id, tenant_id)`. Même règle pour les modules métier, CAT compris : un store cible se vérifie par un port d'annuaire, le store courant par `CurrentStoreProvider`. |
+| **A3** | **`GET /api/me/stores` vit dans `identity`** : `MeController` → `ListMyStoresHandler` → repository des appartenances puis `StoreDirectory.findAll`. Seulement les stores actifs, triés par `code`. Réponse `{"stores":[{"storeId","storeCode","storeName"}]}`, sans `tenantId`. Endpoint user-scoped : lit `CurrentTenantProvider` et l'id utilisateur du principal, jamais `X-Store-Id`. Un contrôleur dans `bootstrap` est rejeté (perte de l'advice scopé, même argument que T9 A2). |
+| **A4** | `OwnerRegistrar.register(OwnerRegistration)`, record `(TenantId tenantId, StoreId headquartersId, String email, String password)` au `toString()` masqué. Appelé après `save` et avant `publish`, comme aujourd'hui. `CreateOwnerHandler` crée l'utilisateur et l'appartenance au siège dans la même transaction, **sans appeler `StoreDirectory`** (le siège vient d'être créé dans la même transaction ; une requête JPQL provoquerait un auto-flush prématuré). |
+| **A5** | Les signatures de ports imposent `(TenantId, StoreId)` dès maintenant. La règle ArchUnit (« aucune méthode de repository store sans `StoreId` ») va dans T7b-0b et devient **obligatoire avec le premier module store-scoped** (inventory, sales ou cash), pas avec CAT (tenant-scoped). |
+| **A6** | **Dans le filtre, une fois par requête :** `identity/infrastructure/security/SubjectAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken>` appelle un `ResolveSubjectHandler` en lecture et produit un principal `AuthenticatedUser(UserId, TenantId, Set<StoreId>)`, **sans autorités** avant T8. Un `sub` inconnu lève une `AuthenticationException` → point d'entrée → 401 `TENANT_NOT_RESOLVED` (d'où « 401 avant 400 » gratuitement). `IdentityCurrentTenantProvider` et `IdentityCurrentStoreProvider` vivent dans `identity` et lisent `SecurityContextHolder` ; `shared` reste sans framework. Le fournisseur de store (1) lit `X-Store-Id` via `RequestContextHolder` sous forme UUID canonique, (2) vérifie l'appartenance dans le principal, (3) vérifie `StoreDirectory.find(...).active`. Une requête de plus, seulement sur les routes store-scoped. Pas de cache (Q16). |
+| **A7** | Pas de colonne de rôle sur l'appartenance. T8 tranche entre rôle par appartenance et table séparée. |
+| **A8** | **Dev :** service `keycloak` dans compose, tag exact `quay.io/keycloak/keycloak:26.x` épinglé, `start-dev --import-realm`, realm de dev `docker/keycloak/quine-realm.dev.json`. Secrets en placeholders `${env.X}` résolus à l'import, admin via `KC_BOOTSTRAP_ADMIN_*` avec `${VAR:?}`. **Piège :** l'`iss` vu par le navigateur (`http://localhost:<port>/realms/quine`) diffère de l'URL utilisée par le conteneur. Fixer `KC_HOSTNAME` et donner à l'app **deux** variables : `QUINE_OIDC_ISSUER_URI` (comparée exactement à `iss`) et `QUINE_OIDC_JWK_SET_URI` (URL interne). Décodeur `NimbusJwtDecoder.withJwkSetUri(...)` + `JwtIssuerValidator`, pas de découverte de l'émetteur (le démarrage ne dépend pas de Keycloak). Audience : mapper codé en dur ajoutant `quine-api`, exigée par le validateur. Vérifier que le scope `basic` (qui porte `sub` depuis KC 25) est attaché. **Tests :** `GenericContainer` Testcontainers avec le même realm et un secret aléatoire par run ; pas `dasniko/testcontainers-keycloak` (hors BOM Boot, compatibilité Testcontainers 2 non vérifiée). Keycloak réel seulement dans les IT dédiés ; les autres IT `bootstrap` injectent un faux en mémoire du port de provisionnement. **Clients :** public PKCE `quine-web` ; confidentiel `quine-provisioner` avec compte de service dont le seul rôle est `realm-management/manage-users` (permission d'admin Keycloak, pas un rôle métier : D2 respectée) ; `quine-dev-cli` (direct grant) uniquement dans le realm `.dev`. |
+| **A9** | **Accepté, précisé.** (1) `CreateOwnerHandler` vérifie l'e-mail et l'owner unique en base **avant** Keycloak. (2) Nouveau port `identity/application/port/IdentityProviderAccounts` : `IdentitySubject create(Email, PlainPassword)` et `void delete(IdentitySubject)`, contrat « supprimé si l'unité de travail ne commite pas ». (3) Adaptateur Keycloak (`identity/infrastructure/keycloak`, `RestClient` Spring ; pas `keycloak-admin-client`, lourd, RESTEasy et Jackson 2) : crée le compte, lit le `sub` dans l'en-tête `Location` du 201, enregistre une `TransactionSynchronization` dont `afterCompletion` supprime le compte sur `STATUS_ROLLED_BACK` ou `STATUS_UNKNOWN` ; sans synchronisation active, `IllegalStateException`. (4) Compte créé avec `username = email`, activé, mot de passe non temporaire, attribut `quine_managed=true`. (5) **Un 409 Keycloak donne `EMAIL_ALREADY_EXISTS`, sans suppression** (supprimer détruirait le compte d'une inscription concurrente non encore commitée). (6) Keycloak injoignable, timeout, 5xx ou 401 → **503 `IDENTITY_PROVIDER_UNAVAILABLE`**, via une nouvelle exception du kernel `com.zim.shared.error.DependencyUnavailableException(code, message)` mappée **une fois** dans `GenericExceptionAdvice`. (7) Timeouts : connexion 2 s, lecture 5 s (l'appel HTTP tient une connexion base). (8) La politique de mot de passe du realm n'est jamais plus stricte que `PlainPassword` (12 caractères) ; un test le fige. (9) Réconciliation des comptes orphelins : groupe « durcissement avant production ». L'alternative « créer désactivé puis activer » est rejetée. |
+| **A10** | `IdentitySubject(String value)`, non vide, au plus 255 caractères, `VARCHAR(255) NOT NULL` avec index unique (OIDC Core §2 : `sub` est une chaîne opaque, pas un UUID). Fixé à la création seulement ; aucun chemin de mise à jour. Jamais d'appariement sur l'e-mail. Pas de synchronisation d'e-mail : dans le realm, l'utilisateur ne peut changer ni e-mail ni username ; un changement d'e-mail sera un cas d'usage de gestion des utilisateurs qui met à jour les deux côtés. L'unicité réelle est `(iss, sub)`, garantie parce que le décodeur n'accepte qu'un émetteur par chaîne. |
+
+### Questions PO (avis Architecte ; le PO confirme)
+
+- **Q1 : oui. Q12 : 401 `TENANT_NOT_RESOLVED`. Q13 : 404. Q5 :** (a) et (c) non ; (d) liste vide, appliqué par `StoreDirectory` à chaque requête. **Q14 :** garder `ownerPassword` pour l'instant ; le contrat `@Size(min=12, max=72)` reste, seule sa justification change. **Q16 :** pas de cache.
+- Seule Q14 bloque, et elle bloque T7c'.
+
+### Décisions sur T11c
+
+- **`STORE_NOT_RESOLVED` est supprimé.** Un contrôleur store-scoped appelle `currentTenant()` d'abord : une identité absente est toujours `TENANT_NOT_RESOLVED`. Nouveau paquet `com.zim.shared.store` : `CurrentStoreProvider`, `StoreNotSelectedException` (400 `STORE_NOT_SELECTED`, message fixe, sans écho, aucune ligne dans `validation-message-locale.md`), `StoreNotFoundException` (404 `STORE_NOT_FOUND`). Aucune n'est une `DomainException` (le handler 422 ne peut pas les capter) ; toutes sont mappées dans `GenericExceptionAdvice`, tests de convention mis à jour. **La même `StoreNotFoundException` sert aux handlers qui ciblent un store** (rattachement T11a, CAT-04) : indiscernabilité par construction.
+- **Le fournisseur de store smoke lit `X-Store-Id`, pas `X-Smoke-Store`.** Seul le tenant est forgé sous `smoke`. `SmokeStoreProvider` (`bootstrap`) vérifie le store parmi ceux du tenant smoke via le même annuaire : l'en-tête n'est jamais une autorité, et Postman ne change pas à T11b. `FailClosedStoreProvider` hors profil `smoke`.
+- Les tests de T11c-1 utilisent un contrôleur store-scoped de test (aucun endpoint store-scoped réel n'existe encore).
+- **Critère 37 et « garde conservée » rejetés.** En T11c-2, `SmokeController`, `SmokeTenantProvider`, `SmokeStoreProvider`, `FailClosed*Provider`, `SmokeProfileGuardTest` et `LOCAL_PROFILES` sont supprimés : plus rien n'est forgeable. Le garde-fou pour la fenêtre d'auto-activation est le contrôleur sous `@ConditionalOnProperty(quine.organization.tenant-activation.enabled)`, **désactivé par défaut**.
+
+### Découpe révisée (remplace « Découpe et séquencement »)
+
+| Sous-ticket | Contenu | Dépend de |
+|---|---|---|
+| **T11-0** | Retrait du login maison (T7b-1), détail ci-dessous | — (démarrable maintenant) |
+| **T11a** | `StoreId` partagé ; agrégat `StoreMembership` (`id`, `userId`, `tenantId`, `storeId`, `attachedAt`) ; `StoreMembershipRepository` ; `UserMustNotBeAttachedTwiceRule` (409 `USER_ALREADY_ATTACHED_TO_STORE`, la course sur la contrainte unique donne le même 409) ; `AttachUserToStoreHandler` (utilisateur inconnu dans le tenant → 404 `USER_NOT_FOUND` ; store inconnu, étranger ou inactif → `StoreNotFoundException`) ; `StoreDirectory` + adaptateur `bootstrap` + `FindTenantStoresHandler` ; appartenance de l'owner à l'inscription. Aucun événement de domaine. **`identity` V2 :** `UNIQUE (id, tenant_id)` sur `users` ; table `identity.store_memberships` (PK `id`, `UNIQUE (user_id, store_id)`, FK `(user_id, tenant_id)` → `users` `ON DELETE RESTRICT`, index `(tenant_id, store_id)`). Critères 1–8 ; **9–11 passent à T7c'**. | T11-0 |
+| **T11c-1** | `com.zim.shared.store` (ci-dessus), doublures `bootstrap`, mapping 400/401/404, règle d'isolation dans `CLAUDE.md` | T11a (`StoreId` partagé) |
+| **T7c'** | Création du compte Keycloak à l'inscription, `identity_subject`, compensation (A9), suppression de BCrypt (détail ci-dessous), Keycloak dans compose, realm de dev, support Testcontainers. Critères 9–11 et 26–27. | T11a, Q14 |
+| **T11b + T11c-2** | Une PR en trois commits. Resource server, résolution par `sub`, `GET /api/me/stores`, `X-Store-Id`, fournisseurs réels, suppression des doublures et du profil `smoke`. Toutes les décisions techniques de T7b §9 sont reprises, sauf HS256, le secret, l'audience `quine-tenant` et le validateur `tenantId`. | T11c-1, T7c' |
+| **T8** | Rôles et permissions en PostgreSQL | T11b + T11c-2 |
+
+**Ordre : T11-0 → T11a → { T11c-1 ∥ T7c' } → T11b + T11c-2 → T8** (T9b et la suite de T9 après T11b + T11c-2, en parallèle de T8).
+
+### T11-0 : retrait du login maison
+
+**Supprimer (code `identity`) :** `presentation/rest/AuthController`, `presentation/rest/exception/IdentityApiExceptionHandler`, `request/LoginRequest`, `response/LoginResponse` ; `application/command/LoginCommand`, `result/LoginResult`, `handler/LoginHandler`, `exception/InvalidCredentialsException`, `port/AccessTokenIssuer`, `port/PasswordVerifier` ; `domain/valueobject/PasswordAttempt` ; `infrastructure/configuration/TenantJwtConfiguration`, `infrastructure/security/JwtAccessTokenIssuer`, `TenantJwtSettings`, `TenantTokenClaims` ; dans `BcryptPasswordHasher`, l'implémentation de `PasswordVerifier` (`matches` et le garde 72 octets) ; dans `IdentityConfiguration`, les beans `passwordVerifier` et `loginHandler`, `@Import(TenantJwtConfiguration.class)` et le commentaire « one encoder behind both ports ».
+
+**Supprimer (tests) :** `identity` : `LoginHandlerTest`, `PasswordAttemptTest`, `BcryptPasswordVerifierTest`, `JwtAccessTokenIssuerTest`, `TenantJwtConfigurationTest`, `AuthControllerTest`, `presentation/rest/request/RequestDtoConstraintGuardTest` (plus aucun DTO de requête ; à recréer avec le premier). `bootstrap` : `login/LoginIT`, `TestJwtSecret`, `QuineApplicationWithoutSecretIT` (T11b recrée le même schéma en `QuineApplicationWithoutIssuerIT`). Retirer les `registry.add("quine.security.tenant.jwt.secret", …)` de `QuineApplicationIT`, `QuineApplicationWithoutProfileIT` et `RegistrationCreatesOwnerIT`.
+
+**Câblage, configuration, docs :** `QuineApplication` (retirer `AuthController` et `IdentityApiExceptionHandler` de `@Import`) ; `application.yaml` (bloc `quine.security.tenant.jwt.*`) ; `docker-compose.yml` (`QUINE_JWT_SECRET`) ; `README.md` ; `CLAUDE.md` (paragraphes `bootstrap` et `identity`) ; Postman (dossier « 7. Login (T7b-1) », variable `loginFailureMessage`, description).
+
+**Conserver :** A17 (compose `${…:?}`, ports en loopback, `.env` ignoré) ; `Email.parse` et `EmailParseTest` ; les requêtes `lower(e.email) = :email` de `SpringDataUserRepository` et leurs cas dans `UserRepositoryAdapterIT` ; `findByEmail` ; `GenericExceptionAdvice.WWW_AUTHENTICATE_VALUE` ; `IdentityTestApplication` ; les dépendances de `identity/pom.xml` (web, validation, `web-shared` et son test-jar, `spring-security-oauth2-jose` pour le type `Jwt` ; jamais de starter).
+
+**Codes :** `INVALID_CREDENTIALS` est retiré et ne doit pas être réutilisé. `ACCESS_DENIED` (403) passe à T11b, testé unitairement seulement.
+
+### T7c' : BCrypt et `CreateOwnerHandler`
+
+**Supprimer :** `PasswordHash`, `PasswordHasher`, `BcryptPasswordHasher` et son test ; la dépendance `spring-security-crypto` ; `User.passwordHash` et ses champs dans `UserEntity` et `UserPersistenceMapper`. **`identity` V3 :** `DROP COLUMN password_hash` (et `ck_users_password_hash_not_blank`) ; `ADD COLUMN identity_subject VARCHAR(255) NOT NULL` + index unique. Sur une base locale avec des utilisateurs, la migration échoue volontairement ; correctif documenté : `docker compose down -v` (acceptable en une transaction tant qu'aucune base déployée n'existe, `docs/conventions-migrations.md`).
+
+**Conserver et adapter :** `CreateOwnerHandler` (port `IdentityProviderAccounts` au lieu de `PasswordHasher` ; ordre : règles, compte Keycloak, `User.createOwner(id, tenant, email, subject, createdAt)`, appartenance au siège) ; `CreateOwnerCommand` (gagne `headquartersId`, `toString` masqué) ; `PlainPassword` (transmis à Keycloak, jamais stocké) ; `EmailMustBeUniqueRule`, `TenantMustHaveSingleOwnerRule`, `Email`, `OwnerRegistrar` + `OwnerRegistration`, `IdentityOwnerRegistrar` ; le DTO d'inscription et ses textes pinglés.
+
+### Catalogue (`product_catalog.md`)
+
+Le catalogue est tenant-scoped et le `storeId` de chemin est une ressource cible : **CAT n'a pas besoin de T11c-1**, mais du `StoreId` partagé et du patron d'annuaire de T11a. Corrections à faire par le BA : retirer les FK de `catalog` vers `organization.stores` (vérification par un port `StoreDirectory` propre à `catalog` ; AC-05 et AC-15 perdent leur partie SQL sur `store_id`) ; rôles et permissions (`PRODUCT_CREATE`, `TENANT_ADMIN`, AC-10, AC-11, CAT-06) dépendent de **T8**. Ordre : CAT-01 à CAT-03 après validation du brouillon ; CAT-04 et CAT-05 après T11a ; CAT-06 après T8 ; CAT-07 après CAT-06 et T11b.
+
+### Risques ajoutés ou confirmés
+
+- L'appel HTTP à Keycloak dans la transaction d'inscription tient une connexion base (borné par les timeouts).
+- Un compte Keycloak orphelin après un crash bloque la réinscription de cet e-mail jusqu'à la réconciliation (chemin 409).
+- Deux lectures base par requête store-scoped, une par requête authentifiée.
+- Écart entre l'émetteur vu par le navigateur et celui vu par le conteneur.
+- `sub` absent si le scope `basic` n'est pas attaché.
+- Le fichier de realm de dev (direct grants activés) ne doit jamais être importé hors dev.
+- `X-Store-Id` demandera du CORS quand un front navigateur existera (hors périmètre).
+- Critère 34 dégradé jusqu'à T10.
+- Jusqu'à T8, tout utilisateur rattaché peut appeler tous les endpoints tenant (déjà accepté).
+
+**Porte avant tout environnement accessible de l'extérieur :** T11b + T11c-2, T9c + T9d (+ T9f), T8, et le groupe durcissement (limitation des inscriptions, rôle de migration séparé, TLS/HSTS, réconciliation des orphelins Keycloak, realm de production sans direct grants).
 
 ## Exigence produit (2026-10-28)
 
