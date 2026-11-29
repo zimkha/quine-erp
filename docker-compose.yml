@@ -4,7 +4,6 @@
 # No credential is written here: export the variables first (or put them in a
 # git-ignored .env file), e.g.
 #   export QUINE_DB_PASSWORD=$(openssl rand -hex 16)
-#   export QUINE_JWT_SECRET=$(openssl rand -base64 32)
 # Compose stops with the name of any variable that is missing.
 services:
   postgres:
@@ -35,7 +34,6 @@ services:
       QUINE_DB_URL: jdbc:postgresql://postgres:5432/quine
       QUINE_DB_USER: quine
       QUINE_DB_PASSWORD: ${QUINE_DB_PASSWORD:?QUINE_DB_PASSWORD must be set}
-      QUINE_JWT_SECRET: ${QUINE_JWT_SECRET:?QUINE_JWT_SECRET must be set (standard Base64, at least 32 bytes)}
     ports:
       - "127.0.0.1:18080:18080"
 

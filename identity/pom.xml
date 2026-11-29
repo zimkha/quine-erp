@@ -31,7 +31,7 @@
             <version>${project.version}</version>
         </dependency>
 
-        <!-- REST (login) -->
+        <!-- REST (no controller since T11-0; reused by GET /api/me/stores in T11b) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
@@ -72,9 +72,9 @@
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
 
-        <!-- TOKEN ISSUE (HS256 encoder only). Never a Spring Security starter
-             (spring-boot-starter-security*): it would secure every route with
-             a default chain. The filter chain is T7b-2. Version managed by the BOM. -->
+        <!-- JOSE only, for the Jwt type of the T11b authentication converter.
+             Never a Spring Security starter (spring-boot-starter-security*): it
+             would secure every route with a default chain. Version managed by the BOM. -->
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-jose</artifactId>
