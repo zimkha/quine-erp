@@ -8,5 +8,12 @@ spring:
     hibernate:
       ddl-auto: validate
 
+quine:
+  security:
+    keycloak:
+      # No default: the app refuses to start without them (see CLAUDE.md).
+      url: ${QUINE_KEYCLOAK_URL}
+      client-secret: ${QUINE_KEYCLOAK_PROVISIONER_SECRET}
+
 server:
   port: ${QUINE_PORT:18080}

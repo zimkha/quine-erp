@@ -2,7 +2,7 @@ package com.zim.identity.infrastructure.persistence;
 
 import com.zim.identity.domain.model.User;
 import com.zim.identity.domain.valueobject.Email;
-import com.zim.identity.domain.valueobject.PasswordHash;
+import com.zim.identity.domain.valueobject.IdentitySubject;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.identity.infrastructure.persistence.adapteur.UserRepositoryAdapter;
 import com.zim.identity.infrastructure.persistence.mapper.UserPersistenceMapper;
@@ -53,7 +53,10 @@ class UserRepositoryAdapterIT extends PostgresIntegrationTest {
     assertThat(found.tenantId()).isEqualTo(tenant);
     assertThat(found.isOwner()).isTrue();
     assertThat(found.email()).isEqualTo(new Email(email));
-    assertThat(found.passwordHash().value()).isEqualTo("$2a$10$hash");
+    assertThat(repository.findBySubject(found.subject()))
+        .get().extracting(User::id).isEqualTo(found.id());
+    assertThat(repository.findBySubject(new IdentitySubject("unknown")))
+        .isEmpty();
     assertThat(found.createdAt()).isEqualTo(NOW);
   }
 
@@ -111,14 +114,19 @@ class UserRepositoryAdapterIT extends PostgresIntegrationTest {
 
   @Test
   void shouldRejectAnEmailThatIsNotNormalizedAtTheDatabaseLevel() {
-    assertThatThrownBy(() -> insertRaw("Upper@Case.com", "$2a$hash"))
+    assertThatThrownBy(() -> insertRaw("Upper@Case.com", "sub-upper"))
         .isInstanceOf(DataIntegrityViolationException.class);
   }
 
+  /** A subject belongs to one user, even for a write outside the domain. */
   @Test
-  void shouldRejectABlankPasswordHashAtTheDatabaseLevel() {
-    assertThatThrownBy(() -> insertRaw(unique("blank"), "   "))
-        .isInstanceOf(DataIntegrityViolationException.class);
+  void shouldRejectASecondUserWithTheSameSubjectAtTheDatabaseLevel() {
+    String subject = UUID.randomUUID().toString();
+    insertRaw(unique("first"), subject);
+
+    assertThatThrownBy(() -> insertRaw(unique("second"), subject))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("uk_users_identity_subject");
   }
 
   @Test
@@ -140,9 +148,9 @@ class UserRepositoryAdapterIT extends PostgresIntegrationTest {
   void shouldServeTheEmailLookupFromTheLowerEmailIndex() {
     jdbcTemplate.update(
         "INSERT INTO identity.users "
-            + "(id, tenant_id, email, password_hash, owner, created_at) "
+            + "(id, tenant_id, email, identity_subject, owner, created_at) "
             + "SELECT gen_random_uuid(), gen_random_uuid(), "
-            + "'bulk-' || g || '@example.com', '$2a$10$hash', false, now() "
+            + "'bulk-' || g || '@example.com', 'bulk-' || g, false, now() "
             + "FROM generate_series(1, 5000) g"
     );
     jdbcTemplate.execute("ANALYZE identity.users");
@@ -161,12 +169,12 @@ class UserRepositoryAdapterIT extends PostgresIntegrationTest {
     assertThat(repository.findByEmail(new Email("BULK-42@example.com"))).isPresent();
   }
 
-  private void insertRaw(String email, String passwordHash) {
+  private void insertRaw(String email, String subject) {
     jdbcTemplate.update(
         "INSERT INTO identity.users "
-            + "(id, tenant_id, email, password_hash, owner, created_at) "
+            + "(id, tenant_id, email, identity_subject, owner, created_at) "
             + "VALUES (?, ?, ?, ?, false, now())",
-        UUID.randomUUID(), UUID.randomUUID(), email, passwordHash
+        UUID.randomUUID(), UUID.randomUUID(), email, subject
     );
   }
 
@@ -185,14 +193,14 @@ class UserRepositoryAdapterIT extends PostgresIntegrationTest {
   private static User owner(TenantId tenant, String email) {
     return User.createOwner(
         UserId.generate(), tenant, new Email(email),
-        new PasswordHash("$2a$10$hash"), NOW
+        new IdentitySubject(UUID.randomUUID().toString()), NOW
     );
   }
 
   private static User member(TenantId tenant, String email) {
     return User.restore(
         UserId.generate(), tenant, new Email(email),
-        new PasswordHash("$2a$10$hash"), false, NOW
+        new IdentitySubject(UUID.randomUUID().toString()), false, NOW
     );
   }
 }

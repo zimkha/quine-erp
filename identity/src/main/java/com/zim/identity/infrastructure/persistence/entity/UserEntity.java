@@ -22,8 +22,9 @@ public class UserEntity {
   @Column(name = "email", nullable = false, length = 254)
   private String email;
 
-  @Column(name = "password_hash", nullable = false, length = 100)
-  private String passwordHash;
+  @Column(name = "identity_subject", nullable = false, updatable = false,
+      length = 255)
+  private String identitySubject;
 
   @Column(name = "owner", nullable = false, updatable = false)
   private boolean owner;
@@ -38,14 +39,14 @@ public class UserEntity {
       UUID id,
       UUID tenantId,
       String email,
-      String passwordHash,
+      String identitySubject,
       boolean owner,
       Instant createdAt
   ) {
     this.id = id;
     this.tenantId = tenantId;
     this.email = email;
-    this.passwordHash = passwordHash;
+    this.identitySubject = identitySubject;
     this.owner = owner;
     this.createdAt = createdAt;
   }
@@ -62,8 +63,8 @@ public class UserEntity {
     return email;
   }
 
-  public String getPasswordHash() {
-    return passwordHash;
+  public String getIdentitySubject() {
+    return identitySubject;
   }
 
   public boolean isOwner() {

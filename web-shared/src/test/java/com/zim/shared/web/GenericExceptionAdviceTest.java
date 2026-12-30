@@ -154,6 +154,12 @@ class GenericExceptionAdviceTest {
     result.andExpect(header().doesNotExist("WWW-Authenticate"));
   }
 
+  @Test
+  void shouldAnswer503WhenADependencyIsUnavailable() throws Exception {
+    expectError(mockMvc.perform(get("/api/test/probe/dependency")),
+        503, "PROBE_UNAVAILABLE", "The probe dependency is unavailable");
+  }
+
   private static void expectError(
       ResultActions result,
       int status,
@@ -229,6 +235,12 @@ class GenericExceptionAdviceTest {
     @GetMapping("/api/test/probe/tenant")
     String tenant() {
       throw new TenantNotResolvedException();
+    }
+
+    @GetMapping("/api/test/probe/dependency")
+    String dependency() {
+      throw new com.zim.shared.error.DependencyUnavailableException(
+          "PROBE_UNAVAILABLE", "The probe dependency is unavailable");
     }
 
     @GetMapping("/api/test/probe/rule")

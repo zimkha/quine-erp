@@ -2,8 +2,9 @@ package com.zim.identity.infrastructure.configuration;
 
 import com.zim.identity.application.handler.AttachUserToStoreHandler;
 import com.zim.identity.application.handler.CreateOwnerHandler;
+import com.zim.identity.application.handler.ResolveSubjectHandler;
 import com.zim.identity.application.port.ClockProvider;
-import com.zim.identity.application.port.PasswordHasher;
+import com.zim.identity.application.port.IdentityProviderAccounts;
 import com.zim.identity.application.port.StoreDirectory;
 import com.zim.identity.application.port.StoreMembershipIdGenerator;
 import com.zim.identity.application.port.UserIdGenerator;
@@ -17,8 +18,10 @@ import com.zim.identity.infrastructure.persistence.mapper.StoreMembershipPersist
 import com.zim.identity.infrastructure.persistence.mapper.UserPersistenceMapper;
 import com.zim.identity.infrastructure.persistence.repository.SpringDataStoreMembershipRepository;
 import com.zim.identity.infrastructure.persistence.repository.SpringDataUserRepository;
-import com.zim.identity.infrastructure.security.BcryptPasswordHasher;
+import com.zim.identity.infrastructure.keycloak.KeycloakIdentityProviderAccounts;
+import com.zim.identity.infrastructure.keycloak.KeycloakSettings;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -61,8 +64,16 @@ public class IdentityConfiguration {
   }
 
   @Bean
-  PasswordHasher passwordHasher() {
-    return new BcryptPasswordHasher();
+  IdentityProviderAccounts identityProviderAccounts(
+      @Value("${quine.security.keycloak.url}") String url,
+      @Value("${quine.security.keycloak.realm:quine}") String realm,
+      @Value("${quine.security.keycloak.client-id:quine-provisioner}")
+      String clientId,
+      @Value("${quine.security.keycloak.client-secret}") String clientSecret
+  ) {
+    return new KeycloakIdentityProviderAccounts(
+        new KeycloakSettings(url, realm, clientId, clientSecret)
+    );
   }
 
   @Bean
@@ -82,7 +93,7 @@ public class IdentityConfiguration {
   @Bean
   CreateOwnerHandler createOwnerHandler(
       UserRepository userRepository,
-      PasswordHasher passwordHasher,
+      IdentityProviderAccounts identityProviderAccounts,
       UserIdGenerator userIdGenerator,
       ClockProvider identityClockProvider,
       StoreMembershipRepository storeMembershipRepository,
@@ -92,7 +103,7 @@ public class IdentityConfiguration {
     return transactional(
         new CreateOwnerHandler(
             userRepository,
-            passwordHasher,
+            identityProviderAccounts,
             userIdGenerator,
             identityClockProvider,
             storeMembershipRepository,
@@ -120,6 +131,18 @@ public class IdentityConfiguration {
             storeMembershipIdGenerator,
             identityClockProvider
         ),
+        transactionManager
+    );
+  }
+
+  @Bean
+  ResolveSubjectHandler resolveSubjectHandler(
+      UserRepository userRepository,
+      StoreMembershipRepository storeMembershipRepository,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new ResolveSubjectHandler(userRepository, storeMembershipRepository),
         transactionManager
     );
   }

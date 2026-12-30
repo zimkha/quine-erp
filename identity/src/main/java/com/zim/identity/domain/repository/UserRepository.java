@@ -2,6 +2,7 @@ package com.zim.identity.domain.repository;
 
 import com.zim.identity.domain.model.User;
 import com.zim.identity.domain.valueobject.Email;
+import com.zim.identity.domain.valueobject.IdentitySubject;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.shared.domain.TenantId;
 
@@ -24,4 +25,10 @@ public interface UserRepository {
   boolean existsOwnerByTenantId(TenantId tenantId);
 
   Optional<User> findByEmail(Email email);
+
+  /**
+   * Not tenant-scoped on purpose: the subject of a validated token is what
+   * gives the tenant.
+   */
+  Optional<User> findBySubject(IdentitySubject subject);
 }

@@ -6,12 +6,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /**
- * A password as typed by the user. It exists only long enough to be hashed,
- * and never prints its value: {@link #toString()} is masked so an accidental
+ * A password as typed by the user. It exists only long enough to be handed to
+ * the identity provider, and never prints its value: {@link #toString()} is masked so an accidental
  * log line or error message cannot leak it.
  *
- * <p>Bounds: at least 12 characters, and at most 72 bytes in UTF-8, because
- * BCrypt silently ignores everything after byte 72.
+ * <p>Bounds: at least 12 characters, and at most 72 bytes in UTF-8 (the
+ * registration contract, kept when BCrypt was replaced, T11 Q14). The realm's
+ * password policy must never be stricter.
  */
 public final class PlainPassword {
 
@@ -36,7 +37,7 @@ public final class PlainPassword {
     this.value = value;
   }
 
-  /** For the hasher only. Never log or return this. */
+  /** For the identity provider only. Never log or return this. */
   public String reveal() {
     return value;
   }
