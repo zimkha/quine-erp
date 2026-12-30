@@ -714,7 +714,8 @@ class TenantOrganizationControllerTest {
             .value("Request body is missing or malformed"))
         .andReturn().getResponse().getContentAsString();
 
-    assertThat(response).doesNotContain("LEAK-4711").doesNotContain("4711");
+    // Not the bare digits: the timestamp can contain them.
+    assertThat(response).doesNotContain("LEAK-4711");
     verifyNoInteractions(changeHeadquartersHandler);
   }
 
