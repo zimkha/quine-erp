@@ -183,6 +183,23 @@ class AuthenticationEndToEndIT {
     assertThat(storeIds(staff)).containsExactly(second);
     ok(200, get("/api/organization", manager));
     refused(403, "ACCESS_DENIED", get("/api/organization", staff));
+
+    // --- the owner, and only the owner, lists the accounts of their tenant
+    var accounts = ok(200, get("/api/users", ownerA)).get("items")
+        .valueStream().toList();
+    assertThat(accounts)
+        .extracting(user -> user.get("email").asString())
+        .containsExactly(emailA, managerEmail, staffEmail);
+    assertThat(accounts)
+        .extracting(user -> user.get("role").asString())
+        .containsExactly("OWNER", "MANAGER", "STAFF");
+    assertThat(accounts.get(2).get("storeIds").valueStream()
+        .map(store -> store.asString())).containsExactly(second);
+    assertThat(get("/api/users", ownerB).body())
+        .doesNotContain(managerEmail, staffEmail);
+    refused(403, "ACCESS_DENIED", get("/api/users", manager));
+    refused(403, "ACCESS_DENIED", get("/api/users", staff));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/users", null));
     refused(403, "ACCESS_DENIED",
         post("/api/organizations/" + a + "/stores", staff, third));
     refused(403, "ACCESS_DENIED", post("/api/users/" + staffId + "/stores",

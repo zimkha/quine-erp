@@ -26,6 +26,8 @@ public interface SpringDataUserRepository
   List<UserEntity> findByTenantIdInAndRole(
       Collection<UUID> tenantIds, String role);
 
+  List<UserEntity> findByTenantIdOrderByCreatedAtAscIdAsc(UUID tenantId);
+
   Optional<UserEntity> findByIdentitySubject(String identitySubject);
 
   boolean existsByTenantIdAndId(UUID tenantId, UUID id);

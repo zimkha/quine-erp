@@ -1,5 +1,7 @@
 package com.zim.identity.infrastructure.configuration;
 
+import com.zim.identity.application.handler.ListUsersHandler;
+import com.zim.identity.infrastructure.persistence.adapteur.TenantUserReaderAdapter;
 import com.zim.identity.application.handler.FindOwnerEmailsHandler;
 import com.zim.identity.application.port.OwnerEmailReader;
 import com.zim.identity.domain.valueobject.Role;
@@ -195,6 +197,18 @@ public class IdentityConfiguration {
       StoreDirectory storeDirectory
   ) {
     return new ListMyStoresHandler(storeMembershipRepository, storeDirectory);
+  }
+
+  @Bean
+  ListUsersHandler listUsersHandler(
+      SpringDataUserRepository users,
+      SpringDataStoreMembershipRepository memberships,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new ListUsersHandler(new TenantUserReaderAdapter(users, memberships)),
+        transactionManager
+    );
   }
 
   @Bean

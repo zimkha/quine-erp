@@ -15,5 +15,8 @@ public interface SpringDataStoreMembershipRepository
       UUID storeId
   );
 
+  List<StoreMembershipEntity> findByTenantIdOrderByAttachedAtAscIdAsc(
+      UUID tenantId);
+
   List<StoreMembershipEntity> findByTenantIdAndUserId(UUID tenantId, UUID userId);
 }
