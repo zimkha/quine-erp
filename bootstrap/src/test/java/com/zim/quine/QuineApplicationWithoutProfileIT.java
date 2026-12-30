@@ -1,6 +1,8 @@
 package com.zim.quine;
 
+import com.zim.quine.store.FailClosedStoreProvider;
 import com.zim.quine.tenant.FailClosedTenantProvider;
+import com.zim.shared.store.CurrentStoreProvider;
 import com.zim.shared.tenant.CurrentTenantProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,8 +26,12 @@ class QuineApplicationWithoutProfileIT {
   @Autowired
   CurrentTenantProvider tenantProvider;
 
+  @Autowired
+  CurrentStoreProvider storeProvider;
+
   @Test
-  void shouldStartWithTheFailClosedProvider() {
+  void shouldStartWithTheFailClosedProviders() {
+    assertThat(storeProvider).isInstanceOf(FailClosedStoreProvider.class);
     assertThat(tenantProvider).isInstanceOf(FailClosedTenantProvider.class);
   }
 }

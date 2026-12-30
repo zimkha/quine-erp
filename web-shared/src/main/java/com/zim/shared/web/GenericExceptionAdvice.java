@@ -2,6 +2,8 @@ package com.zim.shared.web;
 
 import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.DomainException;
+import com.zim.shared.store.StoreNotFoundException;
+import com.zim.shared.store.StoreNotSelectedException;
 import com.zim.shared.tenant.TenantNotResolvedException;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -102,6 +104,33 @@ public class GenericExceptionAdvice {
         .headers(response.getHeaders())
         .header(HttpHeaders.WWW_AUTHENTICATE, WWW_AUTHENTICATE_VALUE)
         .body(response.getBody());
+  }
+
+  /** A store-scoped request that names no usable store. */
+  @ExceptionHandler(StoreNotSelectedException.class)
+  public ResponseEntity<ApiErrorResponse> handleStoreNotSelected(
+      StoreNotSelectedException exception
+  ) {
+    return error(
+        HttpStatus.BAD_REQUEST,
+        exception.code(),
+        exception.getMessage()
+    );
+  }
+
+  /**
+   * The store is unknown, inactive, another tenant's or not the caller's:
+   * one answer for all, so none of them is revealed.
+   */
+  @ExceptionHandler(StoreNotFoundException.class)
+  public ResponseEntity<ApiErrorResponse> handleStoreNotFound(
+      StoreNotFoundException exception
+  ) {
+    return error(
+        HttpStatus.NOT_FOUND,
+        exception.code(),
+        exception.getMessage()
+    );
   }
 
   /**

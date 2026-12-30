@@ -47,7 +47,7 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
 `inventory`, `purchasing`, `sales`, `cash`, `notification`, `reporting`, `bootstrap`.
 
 - **`shared`** is the shared kernel: `AggregateRoot`, `DomainEvent`, `BusinessRule` (+
-  `BusinessRuleViolationException`), `DomainException`, `TenantId`, `StoreId`, `StoreNotFoundException`. Every other module depends on it and
+  `BusinessRuleViolationException`), `DomainException`, `TenantId`, `StoreId`, the tenant and store providers and their exceptions. Every other module depends on it and
   builds its own aggregates/rules on top of these base types.
 - **`web-shared`** (package `com.zim.shared.web`) is the shared web component: `ApiErrorResponse`,
   `FieldErrorMessages` (the pinned validation texts), the unscoped `GenericExceptionAdvice` and
@@ -138,6 +138,10 @@ Aggregates carry a `TenantId` value object (`com.zim.shared.domain.TenantId` in 
 kernel, a `UUID` wrapper). Keep this in mind when adding new aggregates/tables in any module — tenant
 scoping is a cross-cutting concern of the domain model, not bolted on at the persistence layer.
 
+**Store isolation** is the second level: a user working on one store never sees another store's data, even within
+their own tenant. A store aggregate carries `StoreId` and `TenantId`, and every repository read and write takes both.
+The full rule and the mandatory cross-store test are in `docs/conventions-store-isolation.md`.
+
 ### Database
 
 - **PostgreSQL** + **Flyway**, one migration path per module:
@@ -164,6 +168,16 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
   `FailClosedTenantProvider` in `bootstrap` (`!smoke` profile; `smoke` swaps in a local-only
   `SmokeTenantProvider`), removed in T11c-2, when Keycloak authentication lands. Modules ship no default of their own.
 - Tenant-scoped endpoints get their own controller; the public one (register) never injects the provider.
+
+**Store** (`docs/conventions-store-isolation.md`)
+- Each new aggregate is classified store or tenant, each new endpoint public, user-scoped, tenant-scoped or
+  store-scoped.
+- A store-scoped controller calls `currentTenant()` then `CurrentStoreProvider.currentStore()`. No module reads
+  `X-Store-Id` itself. No default store, even with only one.
+- Errors: 400 `STORE_NOT_SELECTED` (header absent or not a UUID), 404 `STORE_NOT_FOUND` (unknown, inactive or not
+  accessible, all identical). Tenant-scoped endpoints ignore the header.
+- Until T11c-2, `bootstrap` provides stand-ins: `FailClosedStoreProvider` (401) and, under `smoke`,
+  `SmokeStoreProvider` (checks `X-Store-Id` against the smoke tenant's active stores).
 
 **Errors** (`docs/tickets/endpoints-T5.md`, shared contract)
 - Step order: request validation (400), tenant (401), then in the handler: ownership (404), value
