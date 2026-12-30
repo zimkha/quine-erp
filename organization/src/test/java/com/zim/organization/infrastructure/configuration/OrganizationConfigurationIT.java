@@ -26,7 +26,7 @@ import com.zim.organization.domain.model.OrganizationStatus;
 import com.zim.organization.domain.model.Store;
 import com.zim.organization.domain.repository.OrganizationRepository;
 import com.zim.organization.domain.valueobject.OrganizationId;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.DomainEvent;
 import com.zim.shared.domain.TenantId;
 import com.zim.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper;

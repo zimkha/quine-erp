@@ -1,7 +1,7 @@
 package com.zim.organization.domain.model;
 
 import com.zim.organization.domain.valueobject.StoreCode;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 import com.zim.organization.domain.valueobject.StoreName;
 import org.junit.jupiter.api.Test;
 

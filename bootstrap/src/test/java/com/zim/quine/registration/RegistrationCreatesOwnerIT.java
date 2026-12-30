@@ -94,6 +94,39 @@ class RegistrationCreatesOwnerIT {
       String hash = (String) user.get("password_hash");
       assertThat(hash).startsWith("$2").doesNotContain(PASSWORD);
     });
+    assertThat(count(
+        "SELECT count(*) FROM identity.store_memberships m "
+            + "JOIN identity.users u ON u.id = m.user_id "
+            + "JOIN organization.stores s ON s.id = m.store_id "
+            + "AND s.tenant_id = m.tenant_id "
+            + "WHERE m.tenant_id = ? AND u.owner AND s.headquarters",
+        tenantId
+    )).isEqualTo(1);
+  }
+
+  /** The membership is the last write: its failure must undo everything. */
+  @Test
+  void shouldRollBackEverythingWhenTheOwnerCannotBeAttached() {
+    String legalName = uniqueLegalName();
+    long organizationsBefore = count("SELECT count(*) FROM organization.organizations");
+    long usersBefore = count("SELECT count(*) FROM identity.users");
+    long storesBefore = count("SELECT count(*) FROM organization.stores");
+
+    jdbcTemplate.execute(
+        "ALTER TABLE identity.store_memberships "
+            + "ADD CONSTRAINT ck_test_refuse CHECK (false) NOT VALID"
+    );
+    try {
+      assertThatThrownBy(() -> registerOrganizationHandler.handle(
+          command(legalName, uniqueEmail(), PASSWORD)
+      )).hasMessageContaining("ck_test_refuse");
+    } finally {
+      jdbcTemplate.execute(
+          "ALTER TABLE identity.store_memberships DROP CONSTRAINT ck_test_refuse"
+      );
+    }
+
+    assertNothingCreated(legalName, organizationsBefore, usersBefore, storesBefore);
   }
 
   @Test

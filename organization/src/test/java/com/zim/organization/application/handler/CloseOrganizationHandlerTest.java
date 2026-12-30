@@ -1,5 +1,6 @@
 package com.zim.organization.application.handler;
 
+import com.zim.shared.domain.StoreId;
 import com.zim.organization.application.command.CloseOrganizationCommand;
 import com.zim.organization.application.exception.OrganizationNotFoundException;
 import com.zim.organization.application.result.CloseOrganizationResult;

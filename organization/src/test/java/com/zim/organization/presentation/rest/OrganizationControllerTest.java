@@ -6,7 +6,7 @@ import com.zim.organization.application.handler.RegisterOrganizationHandler;
 import com.zim.organization.application.result.RegisterOrganizationResult;
 import com.zim.organization.domain.valueobject.CurrencyCode;
 import com.zim.organization.domain.valueobject.OrganizationId;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 import com.zim.organization.presentation.rest.exception.ApiExceptionHandler;
 import com.zim.shared.web.WebSharedConfiguration;
 import com.zim.organization.presentation.rest.request.RegisterOrganizationRequest;
@@ -151,7 +151,7 @@ class OrganizationControllerTest {
         UUID::randomUUID,
         () -> CREATED_AT,
         new InMemoryDomainEventPublisher(),
-        (tenantId, email, password) -> { }
+        registration -> { }
     );
     when(registerOrganizationHandler.handle(any())).thenAnswer(invocation ->
         realHandler.handle(invocation.getArgument(0))

@@ -7,8 +7,11 @@ import com.zim.identity.domain.model.User;
 import com.zim.identity.domain.repository.UserRepository;
 import com.zim.identity.domain.valueobject.Email;
 import com.zim.identity.domain.valueobject.PasswordHash;
+import com.zim.identity.domain.valueobject.StoreMembershipId;
+import com.zim.identity.testing.InMemoryMemberships;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.shared.domain.BusinessRuleViolationException;
+import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.TenantId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +31,8 @@ class CreateOwnerHandlerTest {
   private static final String PASSWORD = "S3cret-Passw0rd!";
 
   private final InMemoryUsers users = new InMemoryUsers();
+  private final InMemoryMemberships memberships = new InMemoryMemberships();
+  private final StoreId headquarters = StoreId.generate();
   private CreateOwnerHandler handler;
   private TenantId tenant;
 
@@ -38,14 +43,16 @@ class CreateOwnerHandlerTest {
         users,
         password -> new PasswordHash("hashed:" + password.reveal().length()),
         () -> new UserId(UUID.randomUUID()),
-        () -> NOW
+        () -> NOW,
+        memberships,
+        () -> new StoreMembershipId(UUID.randomUUID())
     );
   }
 
   @Test
   void shouldCreateAndSaveTheOwner() {
     CreateOwnerResult result = handler.handle(
-        new CreateOwnerCommand(tenant, "  Awa@Example.com ", PASSWORD)
+        new CreateOwnerCommand(tenant, headquarters, "  Awa@Example.com ", PASSWORD)
     );
 
     assertThat(result.tenantId()).isEqualTo(tenant.value());
@@ -56,8 +63,30 @@ class CreateOwnerHandlerTest {
   }
 
   @Test
+  void shouldAttachTheOwnerToTheHeadquarters() {
+    CreateOwnerResult result = handler.handle(
+        new CreateOwnerCommand(tenant, headquarters, "a@b.com", PASSWORD)
+    );
+
+    assertThat(memberships.saved).singleElement().satisfies(membership -> {
+      assertThat(membership.userId().value()).isEqualTo(result.userId());
+      assertThat(membership.tenantId()).isEqualTo(tenant);
+      assertThat(membership.storeId()).isEqualTo(headquarters);
+      assertThat(membership.attachedAt()).isEqualTo(NOW);
+    });
+  }
+
+  @Test
+  void shouldAttachNothingWhenTheOwnerIsRefused() {
+    assertThatThrownBy(() -> handler.handle(
+        new CreateOwnerCommand(tenant, headquarters, "a@b.com", "short")
+    )).isInstanceOf(InvalidValueException.class);
+    assertThat(memberships.saved).isEmpty();
+  }
+
+  @Test
   void shouldStoreAHashAndNeverThePassword() {
-    handler.handle(new CreateOwnerCommand(tenant, "a@b.com", PASSWORD));
+    handler.handle(new CreateOwnerCommand(tenant, headquarters, "a@b.com", PASSWORD));
 
     User saved = users.saved.get(0);
     assertThat(saved.passwordHash().value()).doesNotContain(PASSWORD);
@@ -65,10 +94,10 @@ class CreateOwnerHandlerTest {
 
   @Test
   void shouldRejectAnEmailAlreadyUsedWhateverItsCase() {
-    handler.handle(new CreateOwnerCommand(tenant, "a@b.com", PASSWORD));
+    handler.handle(new CreateOwnerCommand(tenant, headquarters, "a@b.com", PASSWORD));
 
     assertThatThrownBy(() -> handler.handle(
-        new CreateOwnerCommand(TenantId.generate(), "A@B.COM", PASSWORD)
+        new CreateOwnerCommand(TenantId.generate(), headquarters, "A@B.COM", PASSWORD)
     ))
         .isInstanceOf(BusinessRuleViolationException.class)
         .extracting("code")
@@ -78,10 +107,10 @@ class CreateOwnerHandlerTest {
 
   @Test
   void shouldRejectASecondOwnerForTheSameTenant() {
-    handler.handle(new CreateOwnerCommand(tenant, "a@b.com", PASSWORD));
+    handler.handle(new CreateOwnerCommand(tenant, headquarters, "a@b.com", PASSWORD));
 
     assertThatThrownBy(() -> handler.handle(
-        new CreateOwnerCommand(tenant, "other@b.com", PASSWORD)
+        new CreateOwnerCommand(tenant, headquarters, "other@b.com", PASSWORD)
     ))
         .isInstanceOf(BusinessRuleViolationException.class)
         .extracting("code")
@@ -92,7 +121,7 @@ class CreateOwnerHandlerTest {
   @Test
   void shouldSaveNothingWhenTheEmailIsInvalid() {
     assertThatThrownBy(() -> handler.handle(
-        new CreateOwnerCommand(tenant, "not-an-email", PASSWORD)
+        new CreateOwnerCommand(tenant, headquarters, "not-an-email", PASSWORD)
     )).isInstanceOf(InvalidValueException.class);
     assertThat(users.saved).isEmpty();
   }
@@ -100,7 +129,7 @@ class CreateOwnerHandlerTest {
   @Test
   void shouldSaveNothingWhenThePasswordIsTooShort() {
     assertThatThrownBy(() -> handler.handle(
-        new CreateOwnerCommand(tenant, "a@b.com", "short")
+        new CreateOwnerCommand(tenant, headquarters, "a@b.com", "short")
     )).isInstanceOf(InvalidValueException.class);
     assertThat(users.saved).isEmpty();
   }
@@ -108,7 +137,7 @@ class CreateOwnerHandlerTest {
   @Test
   void shouldNeverLeakThePasswordInAnError() {
     Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(
-        () -> handler.handle(new CreateOwnerCommand(tenant, "bad", PASSWORD))
+        () -> handler.handle(new CreateOwnerCommand(tenant, headquarters, "bad", PASSWORD))
     );
 
     assertThat(thrown).isNotNull();
@@ -127,6 +156,13 @@ class CreateOwnerHandlerTest {
     @Override
     public boolean existsByEmail(Email email) {
       return saved.stream().anyMatch(user -> user.email().equals(email));
+    }
+
+    @Override
+    public boolean existsById(TenantId tenantId, UserId userId) {
+      return saved.stream().anyMatch(
+          user -> user.id().equals(userId) && user.tenantId().equals(tenantId)
+      );
     }
 
     @Override

@@ -9,7 +9,7 @@ import com.zim.organization.application.result.ChangeHeadquartersResult;
 import com.zim.organization.domain.model.Organization;
 import com.zim.organization.domain.repository.OrganizationRepository;
 import com.zim.organization.domain.valueobject.OrganizationId;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 
 import java.time.Instant;
 import java.util.Objects;

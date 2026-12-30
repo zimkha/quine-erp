@@ -3,9 +3,12 @@ package com.zim.identity.application.handler;
 import com.zim.identity.application.command.CreateOwnerCommand;
 import com.zim.identity.application.port.ClockProvider;
 import com.zim.identity.application.port.PasswordHasher;
+import com.zim.identity.application.port.StoreMembershipIdGenerator;
 import com.zim.identity.application.port.UserIdGenerator;
 import com.zim.identity.application.result.CreateOwnerResult;
+import com.zim.identity.domain.model.StoreMembership;
 import com.zim.identity.domain.model.User;
+import com.zim.identity.domain.repository.StoreMembershipRepository;
 import com.zim.identity.domain.repository.UserRepository;
 import com.zim.identity.domain.rule.EmailMustBeUniqueRule;
 import com.zim.identity.domain.rule.TenantMustHaveSingleOwnerRule;
@@ -19,8 +22,12 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Creates the first user of a tenant. Meant to run inside the caller's
- * transaction, so that if it fails nothing else registered survives.
+ * Creates the first user of a tenant and attaches them to the headquarters.
+ * Meant to run inside the caller's transaction, so that if it fails nothing
+ * else registered survives.
+ *
+ * <p>The headquarters is not looked up: the caller has just created it in the
+ * same transaction.
  */
 public class CreateOwnerHandler {
 
@@ -28,12 +35,16 @@ public class CreateOwnerHandler {
   private final PasswordHasher passwordHasher;
   private final UserIdGenerator userIdGenerator;
   private final ClockProvider clockProvider;
+  private final StoreMembershipRepository membershipRepository;
+  private final StoreMembershipIdGenerator membershipIdGenerator;
 
   public CreateOwnerHandler(
       UserRepository userRepository,
       PasswordHasher passwordHasher,
       UserIdGenerator userIdGenerator,
-      ClockProvider clockProvider
+      ClockProvider clockProvider,
+      StoreMembershipRepository membershipRepository,
+      StoreMembershipIdGenerator membershipIdGenerator
   ) {
     this.userRepository =
         Objects.requireNonNull(userRepository, "User repository cannot be null");
@@ -45,6 +56,14 @@ public class CreateOwnerHandler {
     );
     this.clockProvider =
         Objects.requireNonNull(clockProvider, "Clock provider cannot be null");
+    this.membershipRepository = Objects.requireNonNull(
+        membershipRepository,
+        "Store membership repository cannot be null"
+    );
+    this.membershipIdGenerator = Objects.requireNonNull(
+        membershipIdGenerator,
+        "Store membership id generator cannot be null"
+    );
   }
 
   public CreateOwnerResult handle(CreateOwnerCommand command) {
@@ -73,6 +92,13 @@ public class CreateOwnerHandler {
     );
 
     userRepository.save(owner);
+    membershipRepository.save(StoreMembership.attach(
+        membershipIdGenerator.generate(),
+        owner.id(),
+        owner.tenantId(),
+        command.headquartersId(),
+        createdAt
+    ));
 
     return new CreateOwnerResult(
         owner.id().value(),

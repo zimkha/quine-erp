@@ -1,5 +1,6 @@
 package com.zim.organization.infrastructure.persistence.mapper;
 
+import com.zim.shared.domain.StoreId;
 import com.zim.organization.domain.model.Organization;
 import com.zim.organization.domain.model.OrganizationStatus;
 import com.zim.organization.domain.model.Store;

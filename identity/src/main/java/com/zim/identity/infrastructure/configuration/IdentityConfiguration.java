@@ -1,13 +1,21 @@
 package com.zim.identity.infrastructure.configuration;
 
+import com.zim.identity.application.handler.AttachUserToStoreHandler;
 import com.zim.identity.application.handler.CreateOwnerHandler;
 import com.zim.identity.application.port.ClockProvider;
 import com.zim.identity.application.port.PasswordHasher;
+import com.zim.identity.application.port.StoreDirectory;
+import com.zim.identity.application.port.StoreMembershipIdGenerator;
 import com.zim.identity.application.port.UserIdGenerator;
+import com.zim.identity.domain.repository.StoreMembershipRepository;
 import com.zim.identity.domain.repository.UserRepository;
+import com.zim.identity.domain.valueobject.StoreMembershipId;
 import com.zim.identity.domain.valueobject.UserId;
+import com.zim.identity.infrastructure.persistence.adapteur.StoreMembershipRepositoryAdapter;
 import com.zim.identity.infrastructure.persistence.adapteur.UserRepositoryAdapter;
+import com.zim.identity.infrastructure.persistence.mapper.StoreMembershipPersistenceMapper;
 import com.zim.identity.infrastructure.persistence.mapper.UserPersistenceMapper;
+import com.zim.identity.infrastructure.persistence.repository.SpringDataStoreMembershipRepository;
 import com.zim.identity.infrastructure.persistence.repository.SpringDataUserRepository;
 import com.zim.identity.infrastructure.security.BcryptPasswordHasher;
 import org.springframework.aop.framework.ProxyFactory;
@@ -38,6 +46,21 @@ public class IdentityConfiguration {
   }
 
   @Bean
+  StoreMembershipRepository storeMembershipRepository(
+      SpringDataStoreMembershipRepository springDataRepository
+  ) {
+    return new StoreMembershipRepositoryAdapter(
+        springDataRepository,
+        new StoreMembershipPersistenceMapper()
+    );
+  }
+
+  @Bean
+  StoreMembershipIdGenerator storeMembershipIdGenerator() {
+    return () -> new StoreMembershipId(UUID.randomUUID());
+  }
+
+  @Bean
   PasswordHasher passwordHasher() {
     return new BcryptPasswordHasher();
   }
@@ -62,6 +85,8 @@ public class IdentityConfiguration {
       PasswordHasher passwordHasher,
       UserIdGenerator userIdGenerator,
       ClockProvider identityClockProvider,
+      StoreMembershipRepository storeMembershipRepository,
+      StoreMembershipIdGenerator storeMembershipIdGenerator,
       PlatformTransactionManager transactionManager
   ) {
     return transactional(
@@ -69,6 +94,30 @@ public class IdentityConfiguration {
             userRepository,
             passwordHasher,
             userIdGenerator,
+            identityClockProvider,
+            storeMembershipRepository,
+            storeMembershipIdGenerator
+        ),
+        transactionManager
+    );
+  }
+
+  /** The store directory has no default: bootstrap provides the adapter. */
+  @Bean
+  AttachUserToStoreHandler attachUserToStoreHandler(
+      UserRepository userRepository,
+      StoreMembershipRepository storeMembershipRepository,
+      StoreDirectory storeDirectory,
+      StoreMembershipIdGenerator storeMembershipIdGenerator,
+      ClockProvider identityClockProvider,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new AttachUserToStoreHandler(
+            userRepository,
+            storeMembershipRepository,
+            storeDirectory,
+            storeMembershipIdGenerator,
             identityClockProvider
         ),
         transactionManager

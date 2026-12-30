@@ -1,7 +1,7 @@
 package com.zim.organization.testing;
 
 import com.zim.organization.application.port.OwnerRegistrar;
-import com.zim.shared.domain.TenantId;
+import com.zim.organization.application.port.OwnerRegistration;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 
@@ -17,16 +17,13 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class TestOwnerRegistrar implements OwnerRegistrar {
 
-  public record Call(TenantId tenantId, String email, String password) {
-  }
-
-  private final List<Call> calls = new CopyOnWriteArrayList<>();
+  private final List<OwnerRegistration> calls = new CopyOnWriteArrayList<>();
   private final AtomicReference<RuntimeException> failure =
       new AtomicReference<>();
 
   @Override
-  public void register(TenantId tenantId, String ownerEmail, String ownerPassword) {
-    calls.add(new Call(tenantId, ownerEmail, ownerPassword));
+  public void register(OwnerRegistration registration) {
+    calls.add(registration);
     RuntimeException toThrow = failure.getAndSet(null);
     if (toThrow != null) {
       throw toThrow;
@@ -37,7 +34,7 @@ public final class TestOwnerRegistrar implements OwnerRegistrar {
     failure.set(exception);
   }
 
-  public List<Call> calls() {
+  public List<OwnerRegistration> calls() {
     return List.copyOf(calls);
   }
 

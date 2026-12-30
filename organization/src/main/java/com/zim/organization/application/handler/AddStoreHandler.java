@@ -12,7 +12,7 @@ import com.zim.organization.domain.model.Store;
 import com.zim.organization.domain.repository.OrganizationRepository;
 import com.zim.organization.domain.valueobject.OrganizationId;
 import com.zim.organization.domain.valueobject.StoreCode;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 import com.zim.organization.domain.valueobject.StoreName;
 
 import java.time.Instant;

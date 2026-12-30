@@ -2,11 +2,12 @@ package com.zim.organization.application.handler;
 
 import com.zim.organization.application.command.RegisterOrganizationCommand;
 import com.zim.organization.application.exception.OrganizationAlreadyExistsException;
+import com.zim.organization.application.port.OwnerRegistration;
 import com.zim.organization.application.result.RegisterOrganizationResult;
 import com.zim.organization.domain.event.OrganizationRegistered;
 import com.zim.organization.domain.model.OrganizationStatus;
 import com.zim.organization.domain.valueobject.OrganizationId;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.TenantId;
 import com.zim.organization.domain.model.Organization;
 import com.zim.organization.domain.repository.OrganizationRepository;
@@ -51,7 +52,7 @@ class RegisterOrganizationHandlerTest {
 
   private InMemoryDomainEventPublisher publisher;
   private List<String> calls;
-  private List<Object[]> ownerCalls;
+  private List<OwnerRegistration> ownerCalls;
   private RuntimeException ownerFailure;
 
   @BeforeEach
@@ -91,9 +92,9 @@ class RegisterOrganizationHandlerTest {
           calls.add("publish");
           publisher.publish(events);
         },
-        (tenantId, email, password) -> {
+        registration -> {
           calls.add("owner");
-          ownerCalls.add(new Object[] {tenantId, email, password});
+          ownerCalls.add(registration);
           if (ownerFailure != null) {
             throw ownerFailure;
           }
@@ -222,13 +223,15 @@ class RegisterOrganizationHandlerTest {
   }
 
   @Test
-  void shouldPassTenantEmailAndPasswordToTheOwnerPort() {
+  void shouldPassTenantHeadquartersEmailAndPasswordToTheOwnerPort() {
     handler.handle(validCommand());
 
     assertThat(ownerCalls).singleElement().satisfies(call -> {
-      assertThat(call[0]).isEqualTo(new TenantId(TENANT_UUID));
-      assertThat(call[1]).isEqualTo(OWNER_EMAIL);
-      assertThat(call[2]).isEqualTo(OWNER_PASSWORD);
+      assertThat(call.tenantId()).isEqualTo(new TenantId(TENANT_UUID));
+      assertThat(call.headquartersId()).isEqualTo(new StoreId(STORE_UUID));
+      assertThat(call.email()).isEqualTo(OWNER_EMAIL);
+      assertThat(call.password()).isEqualTo(OWNER_PASSWORD);
+      assertThat(call.toString()).doesNotContain(OWNER_PASSWORD);
     });
   }
 

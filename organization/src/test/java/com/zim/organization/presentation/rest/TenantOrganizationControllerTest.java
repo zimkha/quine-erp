@@ -25,7 +25,7 @@ import com.zim.organization.domain.valueobject.LegalName;
 import com.zim.organization.domain.valueobject.OrganizationId;
 import com.zim.organization.domain.valueobject.OrganizationName;
 import com.zim.organization.domain.valueobject.StoreCode;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 import com.zim.organization.domain.valueobject.StoreName;
 import com.zim.organization.presentation.rest.exception.ApiExceptionHandler;
 import com.zim.shared.web.WebSharedConfiguration;

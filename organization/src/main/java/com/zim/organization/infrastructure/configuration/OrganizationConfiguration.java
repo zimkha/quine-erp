@@ -5,6 +5,7 @@ import com.zim.organization.application.handler.AddStoreHandler;
 import com.zim.organization.application.handler.ChangeHeadquartersHandler;
 import com.zim.organization.application.handler.CloseOrganizationHandler;
 import com.zim.organization.application.handler.DeactivateStoreHandler;
+import com.zim.organization.application.handler.FindTenantStoresHandler;
 import com.zim.organization.application.handler.RegisterOrganizationHandler;
 import com.zim.organization.application.port.ClockProvider;
 import com.zim.organization.application.port.DomainEventPublisher;
@@ -12,15 +13,18 @@ import com.zim.organization.application.port.EventIdGenerator;
 import com.zim.organization.application.port.OrganizationIdGenerator;
 import com.zim.organization.application.port.OwnerRegistrar;
 import com.zim.organization.application.port.StoreIdGenerator;
+import com.zim.organization.application.port.TenantStoreReader;
 import com.zim.organization.application.port.TenantIdGenerator;
 import com.zim.organization.domain.repository.OrganizationRepository;
 import com.zim.organization.domain.valueobject.OrganizationId;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.TenantId;
 import com.zim.organization.infrastructure.event.SpringDomainEventPublisher;
 import com.zim.organization.infrastructure.persistence.adapteur.OrganizationRepositoryAdapter;
+import com.zim.organization.infrastructure.persistence.adapteur.TenantStoreReaderAdapter;
 import com.zim.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper;
 import com.zim.organization.infrastructure.persistence.repository.SpringDataOrganizationRepository;
+import com.zim.organization.infrastructure.persistence.repository.SpringDataStoreRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -218,6 +222,22 @@ public class OrganizationConfiguration {
             clockProvider,
             domainEventPublisher
         ),
+        transactionManager
+    );
+  }
+
+  @Bean
+  TenantStoreReader tenantStoreReader(SpringDataStoreRepository repository) {
+    return new TenantStoreReaderAdapter(repository);
+  }
+
+  @Bean
+  FindTenantStoresHandler findTenantStoresHandler(
+      TenantStoreReader tenantStoreReader,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new FindTenantStoresHandler(tenantStoreReader),
         transactionManager
     );
   }

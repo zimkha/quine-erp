@@ -3,7 +3,7 @@ package com.zim.organization.rule;
 import com.zim.organization.domain.model.Store;
 import com.zim.organization.domain.rule.StoreCodeMustBeUniqueRule;
 import com.zim.organization.domain.valueobject.StoreCode;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 import com.zim.organization.domain.valueobject.StoreName;
 import org.junit.jupiter.api.Test;
 
