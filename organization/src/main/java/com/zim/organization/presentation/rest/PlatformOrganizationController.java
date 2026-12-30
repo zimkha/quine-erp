@@ -98,7 +98,7 @@ public class PlatformOrganizationController {
       @Valid @RequestBody ReasonRequest request
   ) {
     PlatformActionResult result = suspend.handle(
-        id, currentAdmin.currentAdminId(), new Reason(request.reason()));
+        id, currentAdmin.currentAdminId(), reason(request));
     return new SuspensionResponse(
         result.organizationId(), result.status(), result.occurredAt());
   }
@@ -117,9 +117,19 @@ public class PlatformOrganizationController {
       @Valid @RequestBody ReasonRequest request
   ) {
     PlatformActionResult result = reject.handle(
-        id, currentAdmin.currentAdminId(), new Reason(request.reason()));
+        id, currentAdmin.currentAdminId(), reason(request));
     return new RejectionResponse(
         result.organizationId(), result.status(), result.occurredAt());
+  }
+
+  /** Stricter than {@code @NotBlank}: see {@link Reason}. */
+  private static Reason reason(ReasonRequest request) {
+    try {
+      return new Reason(request.reason());
+    } catch (IllegalArgumentException exception) {
+      throw new InvalidQueryParameterException(
+          "reason: must be readable text");
+    }
   }
 
   private static int integer(String name, String value, int min, int max) {

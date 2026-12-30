@@ -181,6 +181,8 @@ class AuthenticationEndToEndIT {
         post("/api/users", manager, user(email("z"), "STAFF", hqA)));
 
     assertThat(storeIds(staff)).containsExactly(second);
+    ok(200, get("/api/organization", manager));
+    refused(403, "ACCESS_DENIED", get("/api/organization", staff));
     refused(403, "ACCESS_DENIED",
         post("/api/organizations/" + a + "/stores", staff, third));
     refused(403, "ACCESS_DENIED", post("/api/users/" + staffId + "/stores",
@@ -215,6 +217,15 @@ class AuthenticationEndToEndIT {
         post(platform + "/suspension", admin, "{\"reason\":\"  \"}"));
     refused(401, "AUTHENTICATION_REQUIRED",
         post(platform + "/suspension", ownerA, "{\"reason\":\"x\"}"));
+    // A decision that cannot be traced does not happen.
+    jdbcTemplate.execute("ALTER TABLE organization.platform_audit_log "
+        + "ADD CONSTRAINT test_no_trace CHECK (false) NOT VALID");
+    assertThat(post(platform + "/suspension", admin, "{\"reason\":\"x\"}")
+        .statusCode()).isGreaterThanOrEqualTo(400);
+    jdbcTemplate.execute("ALTER TABLE organization.platform_audit_log "
+        + "DROP CONSTRAINT test_no_trace");
+    assertThat(get("/api/organization", ownerA).body())
+        .contains("\"status\":\"ACTIVE\"");
     ok(200, post(platform + "/suspension", admin, "{\"reason\":\"unpaid\"}"));
     refused(409, "ORGANIZATION_ALREADY_SUSPENDED",
         post(platform + "/suspension", admin, "{\"reason\":\"again\"}"));
