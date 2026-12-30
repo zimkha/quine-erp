@@ -8,7 +8,7 @@
   "item": [
     {
       "name": "0. Setup",
-      "description": "Registers two organizations (tenant A and tenant B) and activates A.\n\nActivation uses the smoke runner's `/smoke/...` endpoint, because the real activate endpoint (T5e) is not built yet.",
+      "description": "Registers two organizations (tenant A and tenant B), gets the tokens and has the platform administrator activate A.",
       "item": [
         {
           "name": "Register organization A (tenant A)",

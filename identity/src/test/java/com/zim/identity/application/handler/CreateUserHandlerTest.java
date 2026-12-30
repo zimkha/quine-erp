@@ -11,6 +11,8 @@ import com.zim.identity.domain.valueobject.StoreMembershipId;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.identity.testing.InMemoryMemberships;
 import com.zim.identity.testing.RecordingAccounts;
+import com.zim.shared.domain.BusinessRule;
+import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.TenantId;
 import com.zim.shared.store.StoreNotFoundException;
@@ -37,9 +39,15 @@ class CreateUserHandlerTest {
   private final RecordingAccounts accounts = new RecordingAccounts();
   private final InMemoryMemberships memberships = new InMemoryMemberships();
   private final StoreDirectory directory = mock(StoreDirectory.class);
+  private BusinessRuleViolationException inactive;
   private final CreateUserHandler handler = new CreateUserHandler(
       users, accounts, () -> UserId.generate(), Instant::now, memberships,
-      () -> new StoreMembershipId(UUID.randomUUID()), directory);
+      () -> new StoreMembershipId(UUID.randomUUID()), directory,
+      tenantId -> {
+        if (inactive != null) {
+          throw inactive;
+        }
+      });
 
   @Test
   void shouldCreateTheAccountTheUserAndTheMemberships() {
@@ -83,6 +91,30 @@ class CreateUserHandlerTest {
 
     assertThatThrownBy(() -> handler.handle(command("STAFF", List.of())))
         .extracting("code").isEqualTo("EMAIL_ALREADY_EXISTS");
+    assertThat(accounts.created).isEmpty();
+  }
+
+  @Test
+  void shouldCreateNoAccountWhileTheOrganizationIsNotActive() {
+    inactive = new BusinessRuleViolationException(new BusinessRule() {
+      @Override
+      public boolean isBroken() {
+        return true;
+      }
+
+      @Override
+      public String code() {
+        return "ORGANIZATION_PENDING_VALIDATION";
+      }
+
+      @Override
+      public String message() {
+        return "pending";
+      }
+    });
+
+    assertThatThrownBy(() -> handler.handle(command("STAFF", List.of())))
+        .isSameAs(inactive);
     assertThat(accounts.created).isEmpty();
   }
 

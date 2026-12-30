@@ -8,6 +8,8 @@ import com.zim.identity.application.result.AttachUserToStoreResult;
 import com.zim.identity.application.result.CreateUserResult;
 import com.zim.identity.presentation.rest.request.AttachStoreRequest;
 import com.zim.identity.presentation.rest.request.CreateUserRequest;
+import com.zim.identity.presentation.rest.response.AttachStoreResponse;
+import com.zim.identity.presentation.rest.response.CreateUserResponse;
 import com.zim.shared.domain.TenantId;
 import com.zim.shared.tenant.CurrentTenantProvider;
 import jakarta.validation.Valid;
@@ -41,28 +43,37 @@ public class UserController {
   }
 
   @PostMapping
-  public ResponseEntity<CreateUserResult> create(
+  public ResponseEntity<CreateUserResponse> create(
       @Valid @RequestBody CreateUserRequest request
   ) {
     TenantId tenantId = tenantProvider.currentTenant();
+    CreateUserResult result = createUser.handle(new CreateUserCommand(
+        tenantId,
+        request.email(),
+        request.password(),
+        request.role(),
+        request.storeIds()
+    ));
     return ResponseEntity.status(HttpStatus.CREATED).body(
-        createUser.handle(new CreateUserCommand(
-            tenantId,
-            request.email(),
-            request.password(),
-            request.role(),
-            request.storeIds()
-        )));
+        new CreateUserResponse(
+            result.userId(),
+            result.email(),
+            result.role(),
+            result.storeIds(),
+            result.createdAt()
+        ));
   }
 
   @PostMapping("/{userId}/stores")
-  public ResponseEntity<AttachUserToStoreResult> attachStore(
+  public ResponseEntity<AttachStoreResponse> attachStore(
       @PathVariable("userId") UUID userId,
       @Valid @RequestBody AttachStoreRequest request
   ) {
     TenantId tenantId = tenantProvider.currentTenant();
+    AttachUserToStoreResult result = attachUserToStore.handle(
+        new AttachUserToStoreCommand(tenantId, userId, request.storeId()));
     return ResponseEntity.status(HttpStatus.CREATED).body(
-        attachUserToStore.handle(new AttachUserToStoreCommand(
-            tenantId, userId, request.storeId())));
+        new AttachStoreResponse(
+            result.userId(), result.storeId(), result.attachedAt()));
   }
 }

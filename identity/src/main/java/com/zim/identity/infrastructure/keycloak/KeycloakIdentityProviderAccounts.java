@@ -118,7 +118,7 @@ public final class KeycloakIdentityProviderAccounts
     try {
       delete(subject);
     } catch (RuntimeException exception) {
-      // The registration already failed; the orphan blocks its e-mail until
+      // The operation already failed; the orphan blocks its e-mail until
       // it is reconciled.
       LOG.error("Orphan identity account to delete: {}", subject);
     }
@@ -154,7 +154,7 @@ public final class KeycloakIdentityProviderAccounts
     } catch (HttpClientErrorException.BadRequest refused) {
       LOG.warn("The identity provider refused an account (400)");
       throw new InvalidValueException(
-          "INVALID_OWNER_ACCOUNT",
+          "INVALID_ACCOUNT",
           "The identity provider refused the e-mail or the password");
     } catch (RestClientException exception) {
       throw unavailable("create an account", exception);

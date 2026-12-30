@@ -120,6 +120,8 @@ class AuthenticationEndToEndIT {
     String newStore = "{\"storeCode\":\"S-2\",\"storeName\":\"Second\"}";
     refused(409, "ORGANIZATION_PENDING_VALIDATION",
         post("/api/organizations/" + a + "/stores", ownerA, newStore));
+    refused(409, "ORGANIZATION_PENDING_VALIDATION",
+        post("/api/users", ownerA, user(email("early"), "STAFF", hqA)));
     assertThat(post("/api/organizations/" + a + "/activation", ownerA, "")
         .statusCode()).isEqualTo(404);
 
@@ -200,8 +202,17 @@ class AuthenticationEndToEndIT {
     jdbcTemplate.update("DELETE FROM identity.users WHERE id = ?::uuid", staffId);
     refused(401, "TENANT_NOT_RESOLVED", get("/api/me", staff));
 
-    // --- closing is the owner's
+    // --- a platform account is only an admin while our row says so
+    jdbcTemplate.update("UPDATE identity.platform_admins SET active = false");
+    refused(401, "AUTHENTICATION_REQUIRED",
+        get("/api/platform/organizations", admin));
+    jdbcTemplate.update("UPDATE identity.platform_admins SET active = true");
+    ok(200, get("/api/platform/organizations", admin));
+
+    // --- closing is the owner's, and ends user management
     ok(200, post("/api/organizations/" + a + "/closure", ownerA, ""));
+    refused(409, "ORGANIZATION_CLOSED",
+        post("/api/users", ownerA, user(email("late"), "STAFF", hqA)));
   }
 
   @Test

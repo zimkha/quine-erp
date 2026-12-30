@@ -42,7 +42,8 @@ class AttachUserToStoreHandlerTest {
       memberships,
       stores,
       () -> new StoreMembershipId(UUID.randomUUID()),
-      () -> NOW
+      () -> NOW,
+      tenant -> { }
   );
 
   @Test

@@ -38,7 +38,7 @@ com.zim.organization
 |---|---|
 | **shared** | Shared kernel. Base building blocks reused by every module: `AggregateRoot`, `DomainEvent`, `BusinessRule`, and common domain exceptions. |
 | **organization** | Organization & store lifecycle management: registering an organization (which also creates its owner user, T7c), adding/deactivating stores, changing headquarters, activating/closing an organization. Multi-tenant (`TenantId`) aware. The most complete module — reference implementation for the others. |
-| **identity** | Identity & access management: users (owner created at registration). Keycloak authenticates; roles (owner, manager, staff) and store memberships are in PostgreSQL; roles come later. |
+| **identity** | Identity & access management: users (owner created at registration). Keycloak authenticates; roles (owner, manager, staff) and store memberships are in PostgreSQL; users are managed by the owner. |
 | **customer** | Customer master data and relationship management. |
 | **supplier** | Supplier master data and vendor management. |
 | **catalog** | Product/item catalog: SKUs, pricing, categories. |

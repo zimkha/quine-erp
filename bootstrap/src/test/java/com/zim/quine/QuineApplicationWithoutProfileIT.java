@@ -15,7 +15,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** With no profile the app must start, and the only provider fails closed. */
-@SpringBootTest(classes = QuineApplication.class)
+@SpringBootTest(
+    classes = QuineApplication.class,
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(FakeIdentityProvider.Configuration.class)
 class QuineApplicationWithoutProfileIT {
 
@@ -37,4 +39,25 @@ class QuineApplicationWithoutProfileIT {
     assertThat(storeProvider).isInstanceOf(IdentityCurrentStoreProvider.class);
     assertThat(tenantProvider).isInstanceOf(IdentityCurrentTenantProvider.class);
   }
+
+  /** The configured key address is unreachable here: refused, but not as a bad token. */
+  @Test
+  void shouldAnswer503WhenTheSigningKeysCannotBeFetched() throws Exception {
+    var encoder = java.util.Base64.getUrlEncoder().withoutPadding();
+    String token = encoder.encodeToString("{\"alg\":\"RS256\",\"kid\":\"k\"}".getBytes())
+        + "." + encoder.encodeToString("{\"sub\":\"s\"}".getBytes()) + ".c2ln";
+
+    var response = java.net.http.HttpClient.newHttpClient().send(
+        java.net.http.HttpRequest.newBuilder(
+                java.net.URI.create("http://localhost:" + port + "/api/me"))
+            .header("Authorization", "Bearer " + token)
+            .build(),
+        java.net.http.HttpResponse.BodyHandlers.ofString());
+
+    assertThat(response.statusCode()).isEqualTo(503);
+    assertThat(response.body()).contains("IDENTITY_PROVIDER_UNAVAILABLE");
+  }
+
+  @org.springframework.boot.test.web.server.LocalServerPort
+  int port;
 }

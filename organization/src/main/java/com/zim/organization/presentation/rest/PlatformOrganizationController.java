@@ -1,7 +1,7 @@
 package com.zim.organization.presentation.rest;
 
+import com.zim.organization.application.handler.ListPlatformOrganizationsHandler;
 import com.zim.organization.application.handler.PlatformActivateOrganizationHandler;
-import com.zim.organization.application.port.PlatformOrganizationReader;
 import com.zim.organization.application.result.ActivateOrganizationResult;
 import com.zim.organization.application.result.PlatformOrganizationPage;
 import com.zim.organization.domain.model.OrganizationStatus;
@@ -29,14 +29,14 @@ public class PlatformOrganizationController {
   private static final int MAX_SIZE = 100;
   private static final int MAX_PAGE = 1_000_000;
 
-  private final PlatformOrganizationReader reader;
+  private final ListPlatformOrganizationsHandler list;
   private final PlatformActivateOrganizationHandler activate;
 
   public PlatformOrganizationController(
-      PlatformOrganizationReader reader,
+      ListPlatformOrganizationsHandler listHandler,
       PlatformActivateOrganizationHandler activate
   ) {
-    this.reader = Objects.requireNonNull(reader);
+    this.list = Objects.requireNonNull(listHandler);
     this.activate = Objects.requireNonNull(activate);
   }
 
@@ -50,7 +50,7 @@ public class PlatformOrganizationController {
         .noneMatch(value -> value.name().equals(status))) {
       throw new InvalidQueryParameterException("status: unknown value");
     }
-    return reader.find(
+    return list.handle(
         status,
         integer("page", page, 0, MAX_PAGE),
         integer("size", size, 1, MAX_SIZE)

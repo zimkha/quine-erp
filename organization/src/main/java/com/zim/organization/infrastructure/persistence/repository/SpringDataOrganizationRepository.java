@@ -20,6 +20,8 @@ public interface SpringDataOrganizationRepository
 
   Page<OrganizationEntity> findByStatus(String status, Pageable pageable);
 
+  Optional<OrganizationEntity> findFirstByTenantId(UUID tenantId);
+
   boolean existsByNormalizedLegalName(
       String normalizedLegalName
   );

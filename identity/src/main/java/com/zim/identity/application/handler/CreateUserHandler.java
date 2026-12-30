@@ -6,6 +6,7 @@ import com.zim.identity.application.port.IdentityProviderAccounts;
 import com.zim.identity.application.port.StoreDirectory;
 import com.zim.identity.application.port.StoreMembershipIdGenerator;
 import com.zim.identity.application.port.StoreSnapshot;
+import com.zim.identity.application.port.TenantActivity;
 import com.zim.identity.application.port.UserIdGenerator;
 import com.zim.identity.application.result.CreateUserResult;
 import com.zim.identity.domain.model.StoreMembership;
@@ -39,6 +40,7 @@ public class CreateUserHandler {
   private final StoreMembershipRepository membershipRepository;
   private final StoreMembershipIdGenerator membershipIdGenerator;
   private final StoreDirectory storeDirectory;
+  private final TenantActivity tenantActivity;
 
   public CreateUserHandler(
       UserRepository userRepository,
@@ -47,7 +49,8 @@ public class CreateUserHandler {
       ClockProvider clockProvider,
       StoreMembershipRepository membershipRepository,
       StoreMembershipIdGenerator membershipIdGenerator,
-      StoreDirectory storeDirectory
+      StoreDirectory storeDirectory,
+      TenantActivity tenantActivity
   ) {
     this.userRepository = Objects.requireNonNull(userRepository);
     this.accounts = Objects.requireNonNull(accounts);
@@ -56,15 +59,13 @@ public class CreateUserHandler {
     this.membershipRepository = Objects.requireNonNull(membershipRepository);
     this.membershipIdGenerator = Objects.requireNonNull(membershipIdGenerator);
     this.storeDirectory = Objects.requireNonNull(storeDirectory);
+    this.tenantActivity = Objects.requireNonNull(tenantActivity);
   }
 
   public CreateUserResult handle(CreateUserCommand command) {
     Objects.requireNonNull(command, "Command cannot be null");
 
     TenantId tenantId = command.tenantId();
-    Email email = new Email(command.email());
-    PlainPassword password = new PlainPassword(command.password());
-    Role role = Role.parseAssignable(command.role());
     List<StoreId> storeIds = command.storeIds().stream().map(StoreId::new).toList();
 
     long usable = storeIds.isEmpty() ? 0 : storeDirectory
@@ -75,6 +76,13 @@ public class CreateUserHandler {
     if (usable != storeIds.size()) {
       throw new StoreNotFoundException();
     }
+
+    Email email = new Email(command.email());
+    PlainPassword password = new PlainPassword(command.password());
+    Role role = Role.parseAssignable(command.role());
+
+    // Before anything reaches the identity provider.
+    tenantActivity.requireActive(tenantId);
 
     EmailMustBeUniqueRule unique =
         new EmailMustBeUniqueRule(email, userRepository.existsByEmail(email));

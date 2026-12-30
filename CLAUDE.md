@@ -180,7 +180,8 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
   every request, so a change applies to the next one. Never read a role or tenant claim.
 - `bootstrap/security/SecurityConfiguration` is the only place that says who may call what. `spring-boot-starter-*`
   security dependencies stay in `bootstrap`. A new route is refused to all but `OWNER` until listed there.
-- Roles: `OWNER` (everything), `MANAGER` (stores), `STAFF` (their own `/api/me`). Refusals: 401
+- Roles: `OWNER` (everything), `MANAGER` (every store of the tenant, attached or not), `STAFF` (their own `/api/me`).
+  Users are created and attached only while the organization is `ACTIVE` (`ORGANIZATION_<STATE>` otherwise). Refusals: 401
   `TENANT_NOT_RESOLVED` (no, bad or unknown token), 403 `ACCESS_DENIED` (role), in the standard body.
 - `/api/platform/**` is a separate chain and Keycloak realm (`quine-platform`): 401 `AUTHENTICATION_REQUIRED`;
   an admin is a row of `identity.platform_admins`, declared at start-up with `QUINE_PLATFORM_BOOTSTRAP_SUBJECT`

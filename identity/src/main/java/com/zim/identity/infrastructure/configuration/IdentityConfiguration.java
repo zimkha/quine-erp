@@ -1,5 +1,6 @@
 package com.zim.identity.infrastructure.configuration;
 
+import com.zim.identity.application.port.TenantActivity;
 import com.zim.identity.application.handler.CreatePlatformAdminHandler;
 import com.zim.identity.application.handler.CreateUserHandler;
 import com.zim.identity.application.handler.ListMyStoresHandler;
@@ -127,6 +128,7 @@ public class IdentityConfiguration {
       StoreDirectory storeDirectory,
       StoreMembershipIdGenerator storeMembershipIdGenerator,
       ClockProvider identityClockProvider,
+      TenantActivity tenantActivity,
       PlatformTransactionManager transactionManager
   ) {
     return transactional(
@@ -135,7 +137,8 @@ public class IdentityConfiguration {
             storeMembershipRepository,
             storeDirectory,
             storeMembershipIdGenerator,
-            identityClockProvider
+            identityClockProvider,
+            tenantActivity
         ),
         transactionManager
     );
@@ -162,6 +165,7 @@ public class IdentityConfiguration {
       StoreMembershipRepository storeMembershipRepository,
       StoreMembershipIdGenerator storeMembershipIdGenerator,
       StoreDirectory storeDirectory,
+      TenantActivity tenantActivity,
       PlatformTransactionManager transactionManager
   ) {
     return transactional(
@@ -172,7 +176,8 @@ public class IdentityConfiguration {
             identityClockProvider,
             storeMembershipRepository,
             storeMembershipIdGenerator,
-            storeDirectory
+            storeDirectory,
+            tenantActivity
         ),
         transactionManager
     );

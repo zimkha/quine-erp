@@ -6,6 +6,7 @@ import com.zim.identity.application.port.ClockProvider;
 import com.zim.identity.application.port.StoreDirectory;
 import com.zim.identity.application.port.StoreMembershipIdGenerator;
 import com.zim.identity.application.port.StoreSnapshot;
+import com.zim.identity.application.port.TenantActivity;
 import com.zim.identity.application.result.AttachUserToStoreResult;
 import com.zim.identity.domain.model.StoreMembership;
 import com.zim.identity.domain.repository.StoreMembershipRepository;
@@ -27,13 +28,15 @@ public class AttachUserToStoreHandler {
   private final StoreDirectory storeDirectory;
   private final StoreMembershipIdGenerator membershipIdGenerator;
   private final ClockProvider clockProvider;
+  private final TenantActivity tenantActivity;
 
   public AttachUserToStoreHandler(
       UserRepository userRepository,
       StoreMembershipRepository membershipRepository,
       StoreDirectory storeDirectory,
       StoreMembershipIdGenerator membershipIdGenerator,
-      ClockProvider clockProvider
+      ClockProvider clockProvider,
+      TenantActivity tenantActivity
   ) {
     this.userRepository =
         Objects.requireNonNull(userRepository, "User repository cannot be null");
@@ -49,6 +52,8 @@ public class AttachUserToStoreHandler {
     );
     this.clockProvider =
         Objects.requireNonNull(clockProvider, "Clock provider cannot be null");
+    this.tenantActivity =
+        Objects.requireNonNull(tenantActivity, "Tenant activity cannot be null");
   }
 
   public AttachUserToStoreResult handle(AttachUserToStoreCommand command) {
@@ -66,6 +71,8 @@ public class AttachUserToStoreHandler {
         .isEmpty()) {
       throw new StoreNotFoundException();
     }
+
+    tenantActivity.requireActive(tenantId);
 
     UserMustNotBeAttachedTwiceRule rule = new UserMustNotBeAttachedTwiceRule(
         membershipRepository.exists(tenantId, userId, storeId)
