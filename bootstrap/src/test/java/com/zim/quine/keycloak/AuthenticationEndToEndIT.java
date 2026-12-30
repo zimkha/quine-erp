@@ -235,6 +235,40 @@ class AuthenticationEndToEndIT {
         "DELETE FROM organization.platform_audit_log"))
         .hasMessageContaining("append only");
 
+    // --- the platform reads one organization and acts on its stores
+    var detail = get(platform, admin);
+    ok(200, detail);
+    assertThat(detail.body()).contains("ownerEmail", "createdAt", second)
+        .doesNotContain("tenantId");
+    refused(404, "ORGANIZATION_NOT_FOUND",
+        get("/api/platform/organizations/" + UUID.randomUUID(), admin));
+    refused(401, "AUTHENTICATION_REQUIRED", get(platform, ownerA));
+    String secondStore = platform + "/stores/" + second;
+    ok(200, post(secondStore + "/deactivation", admin, ""));
+    refused(409, "STORE_ALREADY_INACTIVE",
+        post(secondStore + "/deactivation", admin, ""));
+    ok(200, post(secondStore + "/reactivation", admin, ""));
+    refused(409, "STORE_ALREADY_ACTIVE",
+        post(secondStore + "/reactivation", admin, ""));
+    refused(409, "STORE_DOES_NOT_BELONG_TO_ORGANIZATION",
+        post(platform + "/stores/" + hqB + "/deactivation", admin, ""));
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT count(*) FROM organization.platform_audit_log "
+            + "WHERE store_id = ?::uuid", Integer.class, second))
+        .isEqualTo(2);
+
+    // --- search and counts
+    var found = ok(200, get(
+        "/api/platform/organizations?q=QUINCAILLERIE&size=100", admin));
+    assertThat(found.get("totalElements").asInt()).isGreaterThanOrEqualTo(2);
+    assertThat(found.get("countsByStatus").get("ACTIVE").asInt())
+        .isGreaterThanOrEqualTo(1);
+    // A wildcard typed by the caller is an ordinary character.
+    assertThat(ok(200, get("/api/platform/organizations?q=%25", admin))
+        .get("totalElements").asInt()).isZero();
+    refused(400, "VALIDATION_FAILED", get(
+        "/api/platform/organizations?q=" + "a".repeat(161), admin));
+
     // --- a rejected registration stays rejected and frees its legal name
     String legalName = "Refused " + UUID.randomUUID();
     var first = post("/api/organizations", null, registration(legalName, email("r1")));

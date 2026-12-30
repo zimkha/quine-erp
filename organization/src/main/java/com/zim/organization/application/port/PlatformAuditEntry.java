@@ -12,11 +12,13 @@ public record PlatformAuditEntry(
     UUID actorId,
     Action action,
     UUID organizationId,
+    UUID storeId,
     TenantId tenantId,
     Reason reason
 ) {
 
   public enum Action {
-    ACTIVATED, SUSPENDED, REINSTATED, REJECTED
+    ACTIVATED, SUSPENDED, REINSTATED, REJECTED,
+    STORE_DEACTIVATED, STORE_REACTIVATED
   }
 }

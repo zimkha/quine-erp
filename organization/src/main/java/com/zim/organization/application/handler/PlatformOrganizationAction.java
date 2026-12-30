@@ -55,6 +55,18 @@ public class PlatformOrganizationAction {
       Reason reason,
       Transition transition
   ) {
+    return run(organizationId, null, actorId, action, reason, transition);
+  }
+
+  /** {@code storeId} only tells the trace which store was concerned. */
+  PlatformActionResult run(
+      UUID organizationId,
+      UUID storeId,
+      UUID actorId,
+      PlatformAuditEntry.Action action,
+      Reason reason,
+      Transition transition
+  ) {
     Objects.requireNonNull(organizationId, "Organization id cannot be null");
     Objects.requireNonNull(actorId, "Actor id cannot be null");
     TenantId tenantId = reader.tenantOf(organizationId).orElseThrow(
@@ -67,7 +79,7 @@ public class PlatformOrganizationAction {
     transition.apply(organization, eventIdGenerator.generate(), now);
     repository.save(organization);
     auditTrail.append(new PlatformAuditEntry(
-        now, actorId, action, organizationId, tenantId, reason));
+        now, actorId, action, organizationId, storeId, tenantId, reason));
     publisher.publish(organization.pullDomainEvents());
 
     return new PlatformActionResult(

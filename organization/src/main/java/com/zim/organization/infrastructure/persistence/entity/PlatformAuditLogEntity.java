@@ -30,6 +30,9 @@ public class PlatformAuditLogEntity {
   @Column(name = "organization_id", nullable = false)
   private UUID organizationId;
 
+  @Column(name = "store_id")
+  private UUID storeId;
+
   @Column(name = "tenant_id", nullable = false)
   private UUID tenantId;
 
@@ -46,6 +49,7 @@ public class PlatformAuditLogEntity {
       UUID actorId,
       String action,
       UUID organizationId,
+      UUID storeId,
       UUID tenantId,
       String reason
   ) {
@@ -54,6 +58,7 @@ public class PlatformAuditLogEntity {
     this.actorId = actorId;
     this.action = action;
     this.organizationId = organizationId;
+    this.storeId = storeId;
     this.tenantId = tenantId;
     this.reason = reason;
   }

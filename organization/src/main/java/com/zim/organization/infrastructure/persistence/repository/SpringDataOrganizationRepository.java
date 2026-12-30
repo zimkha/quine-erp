@@ -1,5 +1,9 @@
 package com.zim.organization.infrastructure.persistence.repository;
 
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.util.Collection;
+import java.util.List;
 import com.zim.organization.infrastructure.persistence.entity.OrganizationEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,7 +22,29 @@ public interface SpringDataOrganizationRepository
       UUID tenantId
   );
 
-  Page<OrganizationEntity> findByStatus(String status, Pageable pageable);
+  String MATCHES = """
+      (lower(o.name) like :pattern escape '\\'
+       or lower(o.legalName) like :pattern escape '\\')
+      """;
+
+  @Query("select o from OrganizationEntity o where o.status in :statuses and "
+      + MATCHES)
+  Page<OrganizationEntity> search(
+      @Param("statuses") Collection<String> statuses,
+      @Param("pattern") String pattern,
+      Pageable pageable
+  );
+
+  @Query("select o.status as status, count(o) as total "
+      + "from OrganizationEntity o where " + MATCHES + " group by o.status")
+  List<StatusCount> countByStatus(@Param("pattern") String pattern);
+
+  interface StatusCount {
+
+    String getStatus();
+
+    long getTotal();
+  }
 
   Optional<OrganizationEntity> findFirstByTenantId(UUID tenantId);
 

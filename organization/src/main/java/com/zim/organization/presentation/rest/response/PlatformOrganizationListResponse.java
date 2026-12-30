@@ -1,5 +1,6 @@
 package com.zim.organization.presentation.rest.response;
 
+import java.util.Map;
 import com.zim.organization.application.result.PlatformOrganizationPage;
 
 import java.time.Instant;
@@ -11,7 +12,8 @@ public record PlatformOrganizationListResponse(
     List<Item> items,
     int page,
     int size,
-    long totalElements
+    long totalElements,
+    Map<String, Long> countsByStatus
 ) {
 
   public record Item(
@@ -41,7 +43,8 @@ public record PlatformOrganizationListResponse(
             .toList(),
         result.page(),
         result.size(),
-        result.totalElements()
+        result.totalElements(),
+        result.countsByStatus()
     );
   }
 }

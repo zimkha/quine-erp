@@ -78,6 +78,22 @@ class PlatformOrganizationActionTest {
   }
 
   @Test
+  void shouldTraceWhichStoreWasReactivated() {
+    known();
+    when(organization.status()).thenReturn(OrganizationStatus.ACTIVE);
+    UUID storeId = UUID.randomUUID();
+
+    new PlatformReactivateStoreHandler(action).handle(ID, storeId, ADMIN);
+
+    verify(organization).reactivateStore(any(), any(), any());
+    assertThat(trail).singleElement().satisfies(entry -> {
+      assertThat(entry.action())
+          .isEqualTo(PlatformAuditEntry.Action.STORE_REACTIVATED);
+      assertThat(entry.storeId()).isEqualTo(storeId);
+    });
+  }
+
+  @Test
   void shouldNotFindAnUnknownOrganization() {
     assertThatThrownBy(() -> new PlatformRejectOrganizationHandler(action)
         .handle(ID, ADMIN, new Reason("no")))

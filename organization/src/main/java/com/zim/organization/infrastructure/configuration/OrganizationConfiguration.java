@@ -1,5 +1,8 @@
 package com.zim.organization.infrastructure.configuration;
 
+import com.zim.organization.application.handler.GetPlatformOrganizationHandler;
+import com.zim.organization.application.handler.PlatformDeactivateStoreHandler;
+import com.zim.organization.application.handler.PlatformReactivateStoreHandler;
 import com.zim.organization.application.handler.GetOwnOrganizationHandler;
 import com.zim.organization.application.handler.PlatformOrganizationAction;
 import com.zim.organization.application.handler.PlatformSuspendOrganizationHandler;
@@ -213,6 +216,41 @@ public class OrganizationConfiguration {
         new CheckTenantCanManageUsersHandler(tenantStatusReader),
         transactionManager
     );
+  }
+
+  @Bean
+  GetPlatformOrganizationHandler getPlatformOrganizationHandler(
+      PlatformOrganizationReader platformOrganizationReader,
+      OrganizationRepository organizationRepository,
+      OwnerContactLookup ownerContactLookup,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new GetPlatformOrganizationHandler(
+            platformOrganizationReader,
+            organizationRepository,
+            ownerContactLookup
+        ),
+        transactionManager
+    );
+  }
+
+  @Bean
+  PlatformDeactivateStoreHandler platformDeactivateStoreHandler(
+      PlatformOrganizationAction action,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new PlatformDeactivateStoreHandler(action), transactionManager);
+  }
+
+  @Bean
+  PlatformReactivateStoreHandler platformReactivateStoreHandler(
+      PlatformOrganizationAction action,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new PlatformReactivateStoreHandler(action), transactionManager);
   }
 
   @Bean

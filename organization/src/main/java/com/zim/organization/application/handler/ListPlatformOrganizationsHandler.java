@@ -23,8 +23,10 @@ public class ListPlatformOrganizationsHandler {
     this.owners = Objects.requireNonNull(owners);
   }
 
-  public PlatformOrganizationPage handle(String status, int page, int size) {
-    PlatformOrganizationPage found = reader.find(status, page, size);
+  public PlatformOrganizationPage handle(
+      String status, String query, int page, int size
+  ) {
+    PlatformOrganizationPage found = reader.find(status, query, page, size);
     if (found.items().isEmpty()) {
       return found;
     }
@@ -38,7 +40,8 @@ public class ListPlatformOrganizationsHandler {
             .toList(),
         found.page(),
         found.size(),
-        found.totalElements()
+        found.totalElements(),
+        found.countsByStatus()
     );
   }
 }

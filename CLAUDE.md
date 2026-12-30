@@ -189,7 +189,8 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
   (`TenantActivationController` is not loaded). Each of these actions writes `organization.platform_audit_log`
   (append only) in the same transaction; suspension and rejection require a reason, which is never logged.
   `REJECTED` is final and releases the legal name. `GET /api/organization` (`OWNER`, `MANAGER`) answers whatever
-  the status.
+  the status. The platform also reads one organization, deactivates and reactivates its stores (audited, same
+  domain rules as the tenant; only the platform can reactivate) and searches the list (`q`, `countsByStatus`).
 
 **Errors** (`docs/tickets/endpoints-T5.md`, shared contract)
 - Step order: request validation (400), tenant (401), then in the handler: ownership (404), value
