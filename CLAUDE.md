@@ -57,11 +57,7 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   `AdviceAssertions`) is the shared test support. `maven-enforcer-plugin` `bannedDependencies` in each
   module pom forbids `organization` and `identity` from depending on each other.
 - **`bootstrap`** is the composition root: a Spring Boot app (`QuineApplication`) that wires the
-  business modules (today `organization` and `identity`). Until Keycloak authentication (T11b, see
-  `docs/tickets/store-isolation.md`) exists there is no real tenant source: without a profile every tenant-scoped endpoint answers 401 (`FailClosedTenantProvider`).
-  The `smoke` profile reads the tenant from an `X-Smoke-Tenant` header and adds a
-  `/smoke/organizations/{id}/activate` shortcut, for local runs only (it refuses to start together with any
-  profile other than `smoke`, `local`, `dev`, `test` or `docker`):
+  business modules (today `organization` and `identity`) and holds the security chains (see **Authentication** below).
 
   ```bash
   # No credential is committed. Export them first (random, local only; or put them in a git-ignored .env):
@@ -69,39 +65,30 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   export QUINE_KEYCLOAK_ADMIN_USER=dev-admin
   export QUINE_KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 16)
   export QUINE_KEYCLOAK_PROVISIONER_SECRET=$(openssl rand -hex 16)
+  export QUINE_PLATFORM_ADMIN_PASSWORD=$(openssl rand -hex 16)   # admin@quine.local, dev realm
 
-  docker compose up -d --build   # Postgres, Keycloak (127.0.0.1:18081) + app with the smoke profile on 127.0.0.1:18080
-  # or, with Postgres and Keycloak from compose (same variables, plus):
-  export QUINE_KEYCLOAK_URL=http://localhost:18081
-  java -jar bootstrap/target/bootstrap-1.0-SNAPSHOT.jar --spring.profiles.active=smoke
+  docker compose up -d --build   # Postgres, Keycloak (127.0.0.1:18081) and the app (127.0.0.1:18080)
   ```
 
-  No variable above has a default, and the app refuses to start without `QUINE_KEYCLOAK_URL` and the
-  provisioner secret. Compose publishes on `127.0.0.1` only and stops with the name of any missing variable.
-  The dev realm (`docker/keycloak/quine-realm.dev.json`, password grants enabled) is **never imported outside
-  development**. Keycloak keeps its realm only in its container, while accounts are linked to database users by
+  No variable above has a default. Running the jar outside compose also needs `QUINE_KEYCLOAK_URL`,
+  `QUINE_OIDC_ISSUER_URI`, `QUINE_OIDC_JWK_SET_URI` and the two `QUINE_PLATFORM_OIDC_*` twins (values in
+  `docker-compose.yml`); the app refuses to start without them. Compose publishes on `127.0.0.1` only.
+  The dev realms (`docker/keycloak/*.dev.json`, password grants enabled) are **never imported outside
+  development**. Keycloak keeps its realms only in its container, while accounts are linked to database users by
   `sub`: reset both together with `docker compose down -v` (also needed once for `identity` V3, which refuses a
   database that already has users).
 
-  The Postman collection in `docs/postman/` runs against it.
+  The Postman collection in `docs/postman/` runs against it (see its description).
 - **`organization`** is the only fully implemented business module and is the reference to
   follow when building out the others (same package layout, same CQRS-ish handler pattern,
   same test layering).
-- **`identity`** is implemented as far as T7a/T7c: the `User` aggregate (e-mail, `identity_subject`, one owner
-  per tenant), `CreateOwnerHandler` and its own `identity` schema. **Keycloak handles identity** (PO decision,
-  reconfirmed 2026-11-29): the home-made login of T7b-1 was removed by T11-0, and T7b-2 is cancelled. Keycloak
-  authentication and the real providers come with T11 (`docs/tickets/store-isolation.md`). Passwords live in
-  Keycloak only (T7c'): `CreateOwnerHandler` creates the account through the `IdentityProviderAccounts` port (deleted
-  again if the transaction does not commit) and stores its `sub`; `ResolveSubjectHandler` gives the user, tenant and
-  stores of a `sub`. A Keycloak failure is 503 `IDENTITY_PROVIDER_UNAVAILABLE`. Tests other than the Keycloak ITs use
-  an in-memory fake. There is no Spring Security chain yet (only `spring-security-oauth2-jose`, never a
-  `spring-boot-starter-security*`). Registration creates the owner (T7c): `POST /api/organizations` takes `ownerEmail` and
-  `ownerPassword`, and `OwnerRegistrar` (an `organization` port) is implemented in `bootstrap` over `CreateOwnerHandler`,
-  in the registration transaction (all or nothing). See `docs/tickets/identity-T7.md`.
-  **Store memberships** (T11a): `StoreMembership` links a user to stores of their own tenant; registration attaches the
-  owner to the headquarters, and `AttachUserToStoreHandler` (no endpoint yet) attaches others to an active store.
-  `identity` sees stores only through its `StoreDirectory` port, implemented in `bootstrap` over `organization`'s
-  `FindTenantStoresHandler`. There is **no cross-schema foreign key** to `organization.stores` (T11-A2).
+- **`identity`** holds users (e-mail, `identity_subject`, role, one owner per tenant), their store memberships,
+  platform administrators, and its own `identity` schema. Passwords live in Keycloak only: accounts are created
+  through the `IdentityProviderAccounts` port (deleted again if the transaction does not commit; a Keycloak failure
+  is 503 `IDENTITY_PROVIDER_UNAVAILABLE`). Registration creates the owner in the registration transaction;
+  `POST /api/users` lets the owner add `MANAGER` and `STAFF` users, `POST /api/users/{id}/stores` attaches them,
+  `GET /api/me` and `/api/me/stores` are user-scoped. `identity` sees stores only through its `StoreDirectory` port,
+  implemented in `bootstrap`. There is **no cross-schema foreign key** to `organization.stores` (T11-A2).
 - The other business modules (`customer`, `supplier`, `catalog`, `inventory`,
   `purchasing`, `sales`, `cash`, `notification`, `reporting`) are scaffolded (POM only, single
   placeholder `Main.java`) and not yet implemented.
@@ -175,9 +162,8 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
   command. The tenant never comes from the path, query, body or a header; no request DTO has a
   `tenantId`; tenant-scoped responses don't echo it (registration generates it and returns it).
 - Another tenant's aggregate looks exactly like a missing one: the same 404, never 409 or 403.
-- Providers fail closed (`TenantNotResolvedException`, 401). The only production default is
-  `FailClosedTenantProvider` in `bootstrap` (`!smoke` profile; `smoke` swaps in a local-only
-  `SmokeTenantProvider`), removed in T11c-2, when Keycloak authentication lands. Modules ship no default of their own.
+- Providers fail closed (`TenantNotResolvedException`, 401). They read the authenticated user
+  (`IdentityCurrentTenantProvider`, `IdentityCurrentStoreProvider`). Modules ship no default of their own.
 - Tenant-scoped endpoints get their own controller; the public one (register) never injects the provider.
 
 **Store** (`docs/conventions-store-isolation.md`)
@@ -187,8 +173,18 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
   `X-Store-Id` itself. No default store, even with only one.
 - Errors: 400 `STORE_NOT_SELECTED` (header absent or not a UUID), 404 `STORE_NOT_FOUND` (unknown, inactive or not
   accessible, all identical). Tenant-scoped endpoints ignore the header.
-- Until T11c-2, `bootstrap` provides stand-ins: `FailClosedStoreProvider` (401) and, under `smoke`,
-  `SmokeStoreProvider` (checks `X-Store-Id` against the smoke tenant's active stores).
+- `X-Store-Id` is granted only for an active store the user is attached to, the owner included.
+
+**Authentication and authorization** (`docs/tickets/store-isolation.md`)
+- Keycloak authenticates; **only `sub` is read from a token**. Tenant, stores and role come from the database on
+  every request, so a change applies to the next one. Never read a role or tenant claim.
+- `bootstrap/security/SecurityConfiguration` is the only place that says who may call what. `spring-boot-starter-*`
+  security dependencies stay in `bootstrap`. A new route is refused to all but `OWNER` until listed there.
+- Roles: `OWNER` (everything), `MANAGER` (stores), `STAFF` (their own `/api/me`). Refusals: 401
+  `TENANT_NOT_RESOLVED` (no, bad or unknown token), 403 `ACCESS_DENIED` (role), in the standard body.
+- `/api/platform/**` is a separate chain and Keycloak realm (`quine-platform`): 401 `AUTHENTICATION_REQUIRED`;
+  an admin is a row of `identity.platform_admins`, declared at start-up with `QUINE_PLATFORM_BOOTSTRAP_SUBJECT`
+  and `_EMAIL`. Only the platform activates organizations (`TenantActivationController` is not loaded).
 
 **Errors** (`docs/tickets/endpoints-T5.md`, shared contract)
 - Step order: request validation (400), tenant (401), then in the handler: ownership (404), value

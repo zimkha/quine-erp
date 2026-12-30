@@ -2,6 +2,7 @@ package com.zim.identity.domain.model;
 
 import com.zim.identity.domain.valueobject.Email;
 import com.zim.identity.domain.valueobject.IdentitySubject;
+import com.zim.identity.domain.valueobject.Role;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.shared.domain.AggregateRoot;
 import com.zim.shared.domain.TenantId;
@@ -19,7 +20,7 @@ public final class User extends AggregateRoot {
   private final TenantId tenantId;
   private final Email email;
   private final IdentitySubject subject;
-  private final boolean owner;
+  private final Role role;
   private final Instant createdAt;
 
   private User(
@@ -27,7 +28,7 @@ public final class User extends AggregateRoot {
       TenantId tenantId,
       Email email,
       IdentitySubject subject,
-      boolean owner,
+      Role role,
       Instant createdAt
   ) {
     this.id = Objects.requireNonNull(id, "User id cannot be null");
@@ -35,7 +36,7 @@ public final class User extends AggregateRoot {
     this.email = Objects.requireNonNull(email, "E-mail cannot be null");
     this.subject =
         Objects.requireNonNull(subject, "Identity subject cannot be null");
-    this.owner = owner;
+    this.role = Objects.requireNonNull(role, "Role cannot be null");
     this.createdAt =
         Objects.requireNonNull(createdAt, "Created at cannot be null");
   }
@@ -47,7 +48,22 @@ public final class User extends AggregateRoot {
       IdentitySubject subject,
       Instant createdAt
   ) {
-    return new User(id, tenantId, email, subject, true, createdAt);
+    return new User(id, tenantId, email, subject, Role.OWNER, createdAt);
+  }
+
+  /** A user added by the owner. There is only one owner, set at registration. */
+  public static User createMember(
+      UserId id,
+      TenantId tenantId,
+      Email email,
+      IdentitySubject subject,
+      Role role,
+      Instant createdAt
+  ) {
+    if (role == Role.OWNER) {
+      throw new IllegalArgumentException("A member cannot be an owner");
+    }
+    return new User(id, tenantId, email, subject, role, createdAt);
   }
 
   /** Rebuilds a stored user. No rule runs: it was valid when saved. */
@@ -56,10 +72,10 @@ public final class User extends AggregateRoot {
       TenantId tenantId,
       Email email,
       IdentitySubject subject,
-      boolean owner,
+      Role role,
       Instant createdAt
   ) {
-    return new User(id, tenantId, email, subject, owner, createdAt);
+    return new User(id, tenantId, email, subject, role, createdAt);
   }
 
   public UserId id() {
@@ -78,8 +94,12 @@ public final class User extends AggregateRoot {
     return subject;
   }
 
+  public Role role() {
+    return role;
+  }
+
   public boolean isOwner() {
-    return owner;
+    return role == Role.OWNER;
   }
 
   public Instant createdAt() {

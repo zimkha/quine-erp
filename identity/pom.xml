@@ -66,12 +66,6 @@
             <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
 
-        <!-- PASSWORD HASHING (BCrypt) -->
-        <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-crypto</artifactId>
-        </dependency>
-
         <!-- JOSE only, for the Jwt type of the T11b authentication converter.
              Never a Spring Security starter (spring-boot-starter-security*): it
              would secure every route with a default chain. Version managed by the BOM. -->

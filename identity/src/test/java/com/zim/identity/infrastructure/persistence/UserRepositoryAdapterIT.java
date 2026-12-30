@@ -3,6 +3,7 @@ package com.zim.identity.infrastructure.persistence;
 import com.zim.identity.domain.model.User;
 import com.zim.identity.domain.valueobject.Email;
 import com.zim.identity.domain.valueobject.IdentitySubject;
+import com.zim.identity.domain.valueobject.Role;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.identity.infrastructure.persistence.adapteur.UserRepositoryAdapter;
 import com.zim.identity.infrastructure.persistence.mapper.UserPersistenceMapper;
@@ -148,9 +149,9 @@ class UserRepositoryAdapterIT extends PostgresIntegrationTest {
   void shouldServeTheEmailLookupFromTheLowerEmailIndex() {
     jdbcTemplate.update(
         "INSERT INTO identity.users "
-            + "(id, tenant_id, email, identity_subject, owner, created_at) "
+            + "(id, tenant_id, email, identity_subject, role, created_at) "
             + "SELECT gen_random_uuid(), gen_random_uuid(), "
-            + "'bulk-' || g || '@example.com', 'bulk-' || g, false, now() "
+            + "'bulk-' || g || '@example.com', 'bulk-' || g, 'STAFF', now() "
             + "FROM generate_series(1, 5000) g"
     );
     jdbcTemplate.execute("ANALYZE identity.users");
@@ -172,8 +173,8 @@ class UserRepositoryAdapterIT extends PostgresIntegrationTest {
   private void insertRaw(String email, String subject) {
     jdbcTemplate.update(
         "INSERT INTO identity.users "
-            + "(id, tenant_id, email, identity_subject, owner, created_at) "
-            + "VALUES (?, ?, ?, ?, false, now())",
+            + "(id, tenant_id, email, identity_subject, role, created_at) "
+            + "VALUES (?, ?, ?, ?, 'STAFF', now())",
         UUID.randomUUID(), UUID.randomUUID(), email, subject
     );
   }
@@ -200,7 +201,7 @@ class UserRepositoryAdapterIT extends PostgresIntegrationTest {
   private static User member(TenantId tenant, String email) {
     return User.restore(
         UserId.generate(), tenant, new Email(email),
-        new IdentitySubject(UUID.randomUUID().toString()), false, NOW
+        new IdentitySubject(UUID.randomUUID().toString()), Role.STAFF, NOW
     );
   }
 }

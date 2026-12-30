@@ -51,10 +51,4 @@ class PlainPasswordTest {
     assertThat(password.toString()).isEqualTo("[PROTECTED]");
     assertThat(password.toString()).doesNotContain("S3cret");
   }
-
-  @Test
-  void shouldNeverPrintAPasswordHash() {
-    assertThat(new PasswordHash("$2a$10$abcdefghijklmnopqrstuv").toString())
-        .isEqualTo("[PROTECTED]");
-  }
 }

@@ -32,6 +32,7 @@ public class ResolveSubjectHandler {
     return userRepository.findBySubject(subject).map(user -> new ResolvedSubject(
         user.id(),
         user.tenantId(),
+        user.role(),
         membershipRepository.findAllByUser(user.tenantId(), user.id())
             .stream()
             .map(membership -> membership.storeId())

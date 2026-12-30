@@ -1,0 +1,73 @@
+/* Same tokens as the front end (quine-erp-front, src/shared/ui/styles.css). */
+:root {
+  --pf-v5-global--FontFamily--text: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --pf-v5-global--FontFamily--heading: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --pf-v5-global--primary-color--100: #2563eb;
+  --pf-v5-global--primary-color--200: #1e50c7;
+  --pf-v5-global--link--Color: #2563eb;
+  --pf-v5-global--link--Color--hover: #1e50c7;
+  --pf-v5-global--Color--100: #172b43;
+}
+
+body, .login-pf body, .login-pf { background: #f3f6fa; color: #172b43; }
+.pf-v5-c-login { padding: 0; min-height: 100vh; justify-content: stretch; align-items: stretch; }
+.pf-v5-c-login__container {
+  display: grid;
+  grid-template-columns: minmax(300px, 2fr) 3fr;
+  grid-template-areas: 'brand form';
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+/* Brand panel */
+#kc-header {
+  grid-area: brand;
+  display: flex;
+  align-items: center;
+  padding: 40px;
+  background: linear-gradient(160deg, #112a46, #1d4274);
+  color: #fff;
+}
+#kc-header-wrapper { color: #fff; text-align: left; text-transform: none; letter-spacing: normal; white-space: normal; padding: 0; }
+.q-brand { position: absolute; top: 40px; left: 40px; display: flex; gap: 12px; align-items: center; }
+.q-logo { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; background: #3571f4; font-size: 28px; font-weight: 800; line-height: 1; }
+.q-name { font-size: 23px; font-weight: 700; letter-spacing: -0.9px; line-height: 1.2; }
+.q-name em { color: #81aaff; font-style: normal; }
+.q-name small { display: block; color: #9eb4d1; font-size: 10px; font-weight: 400; letter-spacing: 1.2px; text-transform: uppercase; }
+.q-tagline { display: block; max-width: 22rem; font-size: 30px; font-weight: 750; letter-spacing: -0.8px; line-height: 1.25; }
+#kc-header { position: relative; }
+
+/* Form card */
+.pf-v5-c-login__main {
+  grid-area: form;
+  align-self: center;
+  justify-self: center;
+  width: min(30rem, calc(100% - 32px));
+  margin: 24px 0;
+  border: 1px solid #e4eaf1;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 6px #152b4310;
+}
+#kc-page-title { font-weight: 750; letter-spacing: -0.8px; }
+
+.pf-v5-c-form-control { border-radius: 8px; --pf-v5-c-form-control--BackgroundColor: #fff; }
+.pf-v5-c-form-control::before { border: 1px solid #c3cfdd; border-radius: 8px; }
+.pf-v5-c-form-control::after { border-radius: 8px; }
+.pf-v5-c-form-control > input { min-height: 42px; }
+.pf-v5-c-input-group { gap: 8px; }
+.pf-v5-c-button { --pf-v5-c-button--BorderRadius: 8px; }
+.pf-v5-c-button.pf-m-control::after { border: 1px solid #c3cfdd; border-radius: 8px; }
+.pf-v5-c-button.pf-m-primary { min-height: 44px; font-weight: 600; }
+:focus-visible { outline: 3px solid #5b95f5; outline-offset: 2px; }
+
+@media (max-width: 800px) {
+  .pf-v5-c-login__container { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'brand' 'form'; grid-template-rows: auto 1fr; }
+  #kc-header { padding: 20px; }
+  .q-brand { position: static; }
+  .q-tagline { display: none; }
+  .pf-v5-c-login__main { align-self: start; }
+}

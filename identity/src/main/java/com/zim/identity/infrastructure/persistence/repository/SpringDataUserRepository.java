@@ -25,7 +25,7 @@ public interface SpringDataUserRepository
 
   boolean existsByTenantIdAndId(UUID tenantId, UUID id);
 
-  boolean existsByTenantIdAndOwnerTrue(UUID tenantId);
+  boolean existsByTenantIdAndRole(UUID tenantId, String role);
 
   @Query("select e from UserEntity e where lower(e.email) = :email")
   Optional<UserEntity> findByEmail(@Param("email") String email);

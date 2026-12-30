@@ -26,8 +26,8 @@ public class UserEntity {
       length = 255)
   private String identitySubject;
 
-  @Column(name = "owner", nullable = false, updatable = false)
-  private boolean owner;
+  @Column(name = "role", nullable = false, length = 20)
+  private String role;
 
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -40,14 +40,14 @@ public class UserEntity {
       UUID tenantId,
       String email,
       String identitySubject,
-      boolean owner,
+      String role,
       Instant createdAt
   ) {
     this.id = id;
     this.tenantId = tenantId;
     this.email = email;
     this.identitySubject = identitySubject;
-    this.owner = owner;
+    this.role = role;
     this.createdAt = createdAt;
   }
 
@@ -67,8 +67,8 @@ public class UserEntity {
     return identitySubject;
   }
 
-  public boolean isOwner() {
-    return owner;
+  public String getRole() {
+    return role;
   }
 
   public Instant getCreatedAt() {

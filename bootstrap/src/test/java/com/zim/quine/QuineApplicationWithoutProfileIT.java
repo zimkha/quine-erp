@@ -1,7 +1,7 @@
 package com.zim.quine;
 
-import com.zim.quine.store.FailClosedStoreProvider;
-import com.zim.quine.tenant.FailClosedTenantProvider;
+import com.zim.identity.infrastructure.security.IdentityCurrentStoreProvider;
+import com.zim.identity.infrastructure.security.IdentityCurrentTenantProvider;
 import com.zim.shared.store.CurrentStoreProvider;
 import com.zim.shared.tenant.CurrentTenantProvider;
 import com.zim.testsupport.FakeIdentityProvider;
@@ -33,8 +33,8 @@ class QuineApplicationWithoutProfileIT {
   CurrentStoreProvider storeProvider;
 
   @Test
-  void shouldStartWithTheFailClosedProviders() {
-    assertThat(storeProvider).isInstanceOf(FailClosedStoreProvider.class);
-    assertThat(tenantProvider).isInstanceOf(FailClosedTenantProvider.class);
+  void shouldStartWithTheProvidersBackedByTheDatabase() {
+    assertThat(storeProvider).isInstanceOf(IdentityCurrentStoreProvider.class);
+    assertThat(tenantProvider).isInstanceOf(IdentityCurrentTenantProvider.class);
   }
 }

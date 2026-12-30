@@ -1,6 +1,8 @@
 package com.zim.organization.infrastructure.persistence.repository;
 
 import com.zim.organization.infrastructure.persistence.entity.OrganizationEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -15,6 +17,8 @@ public interface SpringDataOrganizationRepository
       UUID id,
       UUID tenantId
   );
+
+  Page<OrganizationEntity> findByStatus(String status, Pageable pageable);
 
   boolean existsByNormalizedLegalName(
       String normalizedLegalName

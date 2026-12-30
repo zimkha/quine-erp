@@ -90,13 +90,13 @@ class RegistrationCreatesOwnerIT {
     )).isEqualTo(1);
 
     List<Map<String, Object>> users = jdbcTemplate.queryForList(
-        "SELECT email, owner, identity_subject FROM identity.users "
+        "SELECT email, role, identity_subject FROM identity.users "
             + "WHERE tenant_id = ?",
         tenantId
     );
     assertThat(users).singleElement().satisfies(user -> {
       assertThat(user.get("email")).isEqualTo(email.toLowerCase(Locale.ROOT));
-      assertThat(user.get("owner")).isEqualTo(true);
+      assertThat(user.get("role")).isEqualTo("OWNER");
       assertThat((String) user.get("identity_subject")).isNotBlank();
     });
     assertThat(count(
@@ -104,7 +104,7 @@ class RegistrationCreatesOwnerIT {
             + "JOIN identity.users u ON u.id = m.user_id "
             + "JOIN organization.stores s ON s.id = m.store_id "
             + "AND s.tenant_id = m.tenant_id "
-            + "WHERE m.tenant_id = ? AND u.owner AND s.headquarters",
+            + "WHERE m.tenant_id = ? AND u.role = 'OWNER' AND s.headquarters",
         tenantId
     )).isEqualTo(1);
   }

@@ -2,6 +2,7 @@ package com.zim.identity.domain.model;
 
 import com.zim.identity.domain.valueobject.Email;
 import com.zim.identity.domain.valueobject.IdentitySubject;
+import com.zim.identity.domain.valueobject.Role;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.shared.domain.TenantId;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ class UserTest {
   void shouldRestoreAStoredUserWithoutChangingIt() {
     User user = User.restore(
         UserId.generate(), TenantId.generate(), new Email("a@b.com"),
-        new IdentitySubject("sub-1"), false, NOW
+        new IdentitySubject("sub-1"), Role.STAFF, NOW
     );
 
     assertThat(user.isOwner()).isFalse();
@@ -46,5 +47,13 @@ class UserTest {
         UserId.generate(), null, new Email("a@b.com"),
         new IdentitySubject("sub-1"), NOW
     )).isInstanceOf(NullPointerException.class);
+  }
+
+  @Test
+  void shouldNeverAddASecondOwnerAsAMember() {
+    assertThatThrownBy(() -> User.createMember(
+        UserId.generate(), TenantId.generate(), new Email("a@b.com"),
+        new IdentitySubject("sub-1"), Role.OWNER, NOW
+    )).isInstanceOf(IllegalArgumentException.class);
   }
 }

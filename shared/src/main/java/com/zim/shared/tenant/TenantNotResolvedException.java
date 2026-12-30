@@ -11,7 +11,7 @@ public final class TenantNotResolvedException extends RuntimeException {
 
   public static final String CODE = "TENANT_NOT_RESOLVED";
 
-  static final String MESSAGE =
+  public static final String MESSAGE =
       "The tenant of the current request could not be resolved";
 
   public TenantNotResolvedException() {

@@ -45,8 +45,8 @@ class StoreMembershipRepositoryAdapterIT extends PostgresIntegrationTest {
     user = UserId.generate();
     jdbcTemplate.update(
         "INSERT INTO identity.users "
-            + "(id, tenant_id, email, identity_subject, owner, created_at) "
-            + "VALUES (?, ?, ?, ?, false, now())",
+            + "(id, tenant_id, email, identity_subject, role, created_at) "
+            + "VALUES (?, ?, ?, ?, 'STAFF', now())",
         user.value(), tenant.value(), "u-" + user + "@example.com",
         user.value().toString()
     );

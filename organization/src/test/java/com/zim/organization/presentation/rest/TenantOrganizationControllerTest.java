@@ -86,6 +86,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // imported explicitly.
 @Import({
     TenantOrganizationController.class,
+    TenantActivationController.class,
     ApiExceptionHandler.class,
     WebSharedConfiguration.class
 })

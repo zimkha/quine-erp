@@ -9,7 +9,19 @@ spring:
       ddl-auto: validate
 
 quine:
+  platform:
+    bootstrap:
+      # Both or neither. The account must exist in the platform realm.
+      subject: ${QUINE_PLATFORM_BOOTSTRAP_SUBJECT:}
+      email: ${QUINE_PLATFORM_BOOTSTRAP_EMAIL:}
   security:
+    # No defaults: the app refuses to start without them.
+    oidc:
+      issuer-uri: ${QUINE_OIDC_ISSUER_URI}
+      jwk-set-uri: ${QUINE_OIDC_JWK_SET_URI}
+    platform-oidc:
+      issuer-uri: ${QUINE_PLATFORM_OIDC_ISSUER_URI}
+      jwk-set-uri: ${QUINE_PLATFORM_OIDC_JWK_SET_URI}
     keycloak:
       # No default: the app refuses to start without them (see CLAUDE.md).
       url: ${QUINE_KEYCLOAK_URL}
