@@ -38,7 +38,8 @@ public final class PlatformOrganizationReaderAdapter
                 entity.getLegalName(),
                 entity.getCurrency(),
                 entity.getStatus(),
-                entity.getCreatedAt()
+                entity.getCreatedAt(),
+                null
             ))
             .toList(),
         page,

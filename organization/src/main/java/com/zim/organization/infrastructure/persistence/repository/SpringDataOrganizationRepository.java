@@ -22,7 +22,8 @@ public interface SpringDataOrganizationRepository
 
   Optional<OrganizationEntity> findFirstByTenantId(UUID tenantId);
 
-  boolean existsByNormalizedLegalName(
-      String normalizedLegalName
+  boolean existsByNormalizedLegalNameAndStatusNot(
+      String normalizedLegalName,
+      String status
   );
 }

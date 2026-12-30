@@ -1,5 +1,9 @@
 package com.zim.organization.application.handler;
 
+import com.zim.organization.application.port.OwnerContactLookup;
+import com.zim.shared.domain.TenantId;
+import java.util.Map;
+import java.util.stream.Collectors;
 import com.zim.organization.application.port.PlatformOrganizationReader;
 import com.zim.organization.application.result.PlatformOrganizationPage;
 
@@ -9,11 +13,32 @@ public class ListPlatformOrganizationsHandler {
 
   private final PlatformOrganizationReader reader;
 
-  public ListPlatformOrganizationsHandler(PlatformOrganizationReader reader) {
+  private final OwnerContactLookup owners;
+
+  public ListPlatformOrganizationsHandler(
+      PlatformOrganizationReader reader,
+      OwnerContactLookup owners
+  ) {
     this.reader = Objects.requireNonNull(reader);
+    this.owners = Objects.requireNonNull(owners);
   }
 
   public PlatformOrganizationPage handle(String status, int page, int size) {
-    return reader.find(status, page, size);
+    PlatformOrganizationPage found = reader.find(status, page, size);
+    if (found.items().isEmpty()) {
+      return found;
+    }
+    Map<TenantId, String> emails = owners.findOwnerEmails(found.items().stream()
+        .map(item -> new TenantId(item.tenantId()))
+        .collect(Collectors.toSet()));
+    return new PlatformOrganizationPage(
+        found.items().stream()
+            .map(item -> item.withOwnerEmail(
+                emails.get(new TenantId(item.tenantId()))))
+            .toList(),
+        found.page(),
+        found.size(),
+        found.totalElements()
+    );
   }
 }

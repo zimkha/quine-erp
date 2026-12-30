@@ -1,5 +1,7 @@
 package com.zim.identity.infrastructure.persistence.repository;
 
+import java.util.Collection;
+import java.util.List;
 import com.zim.identity.infrastructure.persistence.entity.UserEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -20,6 +22,9 @@ public interface SpringDataUserRepository
    */
   @Query("select count(e) > 0 from UserEntity e where lower(e.email) = :email")
   boolean existsByEmail(@Param("email") String email);
+
+  List<UserEntity> findByTenantIdInAndRole(
+      Collection<UUID> tenantIds, String role);
 
   Optional<UserEntity> findByIdentitySubject(String identitySubject);
 

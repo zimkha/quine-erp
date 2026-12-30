@@ -774,7 +774,7 @@ class OrganizationTest {
         .satisfies(throwable ->
             assertThat(
                 ((BusinessRuleViolationException) throwable).code()
-            ).isEqualTo("ORGANIZATION_CANNOT_BE_SUSPENDED")
+            ).isEqualTo("ORGANIZATION_ALREADY_SUSPENDED")
         );
 
     assertThat(organization.status())

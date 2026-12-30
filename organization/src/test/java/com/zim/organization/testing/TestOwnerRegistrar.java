@@ -1,5 +1,6 @@
 package com.zim.organization.testing;
 
+import com.zim.organization.application.port.OwnerContactLookup;
 import com.zim.organization.application.port.OwnerRegistrar;
 import com.zim.organization.application.port.OwnerRegistration;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -40,6 +41,11 @@ public final class TestOwnerRegistrar implements OwnerRegistrar {
 
   @TestConfiguration
   public static class Configuration {
+
+    @Bean
+    OwnerContactLookup ownerContactLookup() {
+      return tenantIds -> java.util.Map.of();
+    }
 
     @Bean
     TestOwnerRegistrar ownerRegistrar() {

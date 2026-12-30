@@ -1,5 +1,7 @@
 package com.zim.quine.security;
 
+import com.zim.identity.infrastructure.security.IdentityCurrentPlatformAdminProvider;
+import com.zim.shared.tenant.CurrentPlatformAdminProvider;
 import com.zim.identity.application.handler.ResolveSubjectHandler;
 import com.zim.identity.application.port.StoreDirectory;
 import com.zim.identity.domain.repository.PlatformAdminRepository;
@@ -90,6 +92,8 @@ public class SecurityConfiguration {
             .requestMatchers(HttpMethod.POST, "/api/organizations").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/me", "/api/me/stores")
             .authenticated()
+            .requestMatchers(HttpMethod.GET, "/api/organization")
+            .hasAnyRole(OWNER, MANAGER)
             .requestMatchers(HttpMethod.POST,
                 "/api/organizations/*/stores",
                 "/api/organizations/*/stores/*/deactivation")
@@ -114,6 +118,11 @@ public class SecurityConfiguration {
   @Bean
   CurrentTenantProvider currentTenantProvider() {
     return new IdentityCurrentTenantProvider();
+  }
+
+  @Bean
+  CurrentPlatformAdminProvider currentPlatformAdminProvider() {
+    return new IdentityCurrentPlatformAdminProvider();
   }
 
   @Bean

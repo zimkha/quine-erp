@@ -185,7 +185,11 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
   `TENANT_NOT_RESOLVED` (no, bad or unknown token), 403 `ACCESS_DENIED` (role), in the standard body.
 - `/api/platform/**` is a separate chain and Keycloak realm (`quine-platform`): 401 `AUTHENTICATION_REQUIRED`;
   an admin is a row of `identity.platform_admins`, declared at start-up with `QUINE_PLATFORM_BOOTSTRAP_SUBJECT`
-  and `_EMAIL`. Only the platform activates organizations (`TenantActivationController` is not loaded).
+  and `_EMAIL`. Only the platform activates, suspends, reinstates and rejects organizations
+  (`TenantActivationController` is not loaded). Each of these actions writes `organization.platform_audit_log`
+  (append only) in the same transaction; suspension and rejection require a reason, which is never logged.
+  `REJECTED` is final and releases the legal name. `GET /api/organization` (`OWNER`, `MANAGER`) answers whatever
+  the status.
 
 **Errors** (`docs/tickets/endpoints-T5.md`, shared contract)
 - Step order: request validation (400), tenant (401), then in the handler: ownership (404), value

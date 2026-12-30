@@ -30,6 +30,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The whole authentication and authorization path over real HTTP, with a real
@@ -202,6 +203,54 @@ class AuthenticationEndToEndIT {
     jdbcTemplate.update("DELETE FROM identity.users WHERE id = ?::uuid", staffId);
     refused(401, "TENANT_NOT_RESOLVED", get("/api/me", staff));
 
+    // --- the tenant reads its own organization, whatever its status
+    var own = get("/api/organization", ownerA);
+    ok(200, own);
+    assertThat(own.body()).contains(a, "\"status\":\"ACTIVE\"").doesNotContain("tenantId");
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/organization", null));
+
+    // --- suspension, reinstatement and their trace
+    String platform = "/api/platform/organizations/" + a;
+    refused(400, "VALIDATION_FAILED",
+        post(platform + "/suspension", admin, "{\"reason\":\"  \"}"));
+    refused(401, "AUTHENTICATION_REQUIRED",
+        post(platform + "/suspension", ownerA, "{\"reason\":\"x\"}"));
+    ok(200, post(platform + "/suspension", admin, "{\"reason\":\"unpaid\"}"));
+    refused(409, "ORGANIZATION_ALREADY_SUSPENDED",
+        post(platform + "/suspension", admin, "{\"reason\":\"again\"}"));
+    refused(409, "ORGANIZATION_SUSPENDED",
+        post("/api/users", ownerA, user(email("suspended"), "STAFF", hqA)));
+    assertThat(get("/api/organization", ownerA).body()).contains("\"SUSPENDED\"");
+    refused(409, "ORGANIZATION_CANNOT_BE_REJECTED",
+        post(platform + "/rejection", admin, "{\"reason\":\"x\"}"));
+    ok(200, post(platform + "/reinstatement", admin, ""));
+    refused(409, "ORGANIZATION_ALREADY_ACTIVE",
+        post(platform + "/reinstatement", admin, ""));
+    assertThat(jdbcTemplate.queryForList(
+        "SELECT action FROM organization.platform_audit_log "
+            + "WHERE organization_id = ?::uuid ORDER BY occurred_at",
+        String.class, a))
+        .containsExactly("ACTIVATED", "SUSPENDED", "REINSTATED");
+    assertThatThrownBy(() -> jdbcTemplate.update(
+        "DELETE FROM organization.platform_audit_log"))
+        .hasMessageContaining("append only");
+
+    // --- a rejected registration stays rejected and frees its legal name
+    String legalName = "Refused " + UUID.randomUUID();
+    var first = post("/api/organizations", null, registration(legalName, email("r1")));
+    ok(201, first);
+    String refusedId = json.readTree(first.body()).get("organizationId").asString();
+    var queue = get(
+        "/api/platform/organizations?status=PENDING_ACTIVATION&size=100", admin);
+    assertThat(queue.body()).contains("ownerEmail", "r1-").doesNotContain("tenantId");
+    String rejection = "/api/platform/organizations/" + refusedId + "/rejection";
+    ok(200, post(rejection, admin, "{\"reason\":\"incomplete file\"}"));
+    refused(409, "ORGANIZATION_ALREADY_REJECTED",
+        post(rejection, admin, "{\"reason\":\"again\"}"));
+    refused(409, "ORGANIZATION_CANNOT_BE_ACTIVATED", post(
+        "/api/platform/organizations/" + refusedId + "/activation", admin, ""));
+    ok(201, post("/api/organizations", null, registration(legalName, email("r2"))));
+
     // --- a platform account is only an admin while our row says so
     jdbcTemplate.update("UPDATE identity.platform_admins SET active = false");
     refused(401, "AUTHENTICATION_REQUIRED",
@@ -264,6 +313,14 @@ class AuthenticationEndToEndIT {
   }
 
   // --- helpers
+
+  private static String registration(String legalName, String email) {
+    return """
+        {"organizationName":"Quincaillerie","legalName":"%s","currencyCode":"XOF",\
+        "headquartersCode":"HQ","headquartersName":"Siege",\
+        "ownerEmail":"%s","ownerPassword":"%s"}
+        """.formatted(legalName, email, PASSWORD);
+  }
 
   private JsonNode register(String email) throws Exception {
     return ok(201, post("/api/organizations", null, """

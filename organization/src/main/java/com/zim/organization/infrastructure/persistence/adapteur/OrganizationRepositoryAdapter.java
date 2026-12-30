@@ -1,5 +1,6 @@
 package com.zim.organization.infrastructure.persistence.adapteur;
 
+import com.zim.organization.domain.model.OrganizationStatus;
 import com.zim.organization.application.exception.OrganizationAlreadyExistsException;
 import com.zim.organization.domain.model.Organization;
 import com.zim.organization.domain.repository.OrganizationRepository;
@@ -174,11 +175,20 @@ public final class OrganizationRepositoryAdapter
   }
 
   @Override
+  public Optional<Organization> findByTenantId(TenantId tenantId) {
+    Objects.requireNonNull(tenantId);
+    return repository.findFirstByTenantId(tenantId.value())
+        .map(mapper::toDomain);
+  }
+
+  @Override
   public boolean existsByLegalName(String normalizedLegalName) {
     Objects.requireNonNull(normalizedLegalName);
 
-    return repository.existsByNormalizedLegalName(
-        normalizedLegalName
+    // A rejected registration releases its legal name.
+    return repository.existsByNormalizedLegalNameAndStatusNot(
+        normalizedLegalName,
+        OrganizationStatus.REJECTED.name()
     );
   }
 }

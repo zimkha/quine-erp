@@ -1,5 +1,6 @@
 package com.zim.shared.web;
 
+import com.zim.shared.tenant.PlatformAdminNotResolvedException;
 import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.DomainException;
 import com.zim.shared.error.DependencyUnavailableException;
@@ -91,6 +92,17 @@ public class GenericExceptionAdvice {
    * The tenant of the request could not be established: fail closed with
    * 401. The body carries only the stable code and a generic message.
    */
+  @ExceptionHandler(PlatformAdminNotResolvedException.class)
+  public ResponseEntity<ApiErrorResponse> handlePlatformAdminNotResolved(
+      PlatformAdminNotResolvedException exception
+  ) {
+    return error(
+        HttpStatus.UNAUTHORIZED,
+        PlatformAdminNotResolvedException.CODE,
+        exception.getMessage()
+    );
+  }
+
   @ExceptionHandler(TenantNotResolvedException.class)
   public ResponseEntity<ApiErrorResponse> handleTenantNotResolved(
       TenantNotResolvedException exception

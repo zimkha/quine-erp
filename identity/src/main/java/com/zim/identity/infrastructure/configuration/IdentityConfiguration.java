@@ -1,5 +1,11 @@
 package com.zim.identity.infrastructure.configuration;
 
+import com.zim.identity.application.handler.FindOwnerEmailsHandler;
+import com.zim.identity.application.port.OwnerEmailReader;
+import com.zim.identity.domain.valueobject.Role;
+import com.zim.identity.infrastructure.persistence.entity.UserEntity;
+import com.zim.shared.domain.TenantId;
+import java.util.stream.Collectors;
 import com.zim.identity.application.port.TenantActivity;
 import com.zim.identity.application.handler.CreatePlatformAdminHandler;
 import com.zim.identity.application.handler.CreateUserHandler;
@@ -189,6 +195,18 @@ public class IdentityConfiguration {
       StoreDirectory storeDirectory
   ) {
     return new ListMyStoresHandler(storeMembershipRepository, storeDirectory);
+  }
+
+  @Bean
+  FindOwnerEmailsHandler findOwnerEmailsHandler(SpringDataUserRepository users) {
+    OwnerEmailReader reader = tenantIds -> users
+        .findByTenantIdInAndRole(
+            tenantIds.stream().map(TenantId::value).toList(),
+            Role.OWNER.name())
+        .stream()
+        .collect(Collectors.toMap(
+            user -> new TenantId(user.getTenantId()), UserEntity::getEmail));
+    return new FindOwnerEmailsHandler(reader);
   }
 
   @Bean

@@ -18,7 +18,13 @@ public record PlatformOrganizationPage(
       String legalName,
       String currencyCode,
       String status,
-      Instant createdAt
+      Instant createdAt,
+      String ownerEmail
   ) {
+
+    public Item withOwnerEmail(String email) {
+      return new Item(organizationId, tenantId, organizationName, legalName,
+          currencyCode, status, createdAt, email);
+    }
   }
 }
