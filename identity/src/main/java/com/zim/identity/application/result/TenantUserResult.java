@@ -7,6 +7,7 @@ public record TenantUserResult(
     UUID userId,
     String email,
     String role,
+    boolean active,
     List<UUID> storeIds
 ) {
 }

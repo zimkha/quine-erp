@@ -87,7 +87,9 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   through the `IdentityProviderAccounts` port (deleted again if the transaction does not commit; a Keycloak failure
   is 503 `IDENTITY_PROVIDER_UNAVAILABLE`). Registration creates the owner in the registration transaction;
   `POST /api/users` lets the owner add `MANAGER` and `STAFF` users, `POST /api/users/{id}/stores` attaches them,
-  `GET /api/users` lists the tenant's users with their stores (owner only). `GET /api/me` and `/api/me/stores` are user-scoped. `identity` sees stores only through its `StoreDirectory` port,
+  `GET /api/users` lists the tenant's users with their stores (owner only).
+  The owner changes a role (`PUT /api/users/{id}/role`) and deactivates or reactivates an account; the owner's own
+  account is untouchable. A deactivated user is refused from the next request (401), Keycloak account unchanged. `GET /api/me` and `/api/me/stores` are user-scoped. `identity` sees stores only through its `StoreDirectory` port,
   implemented in `bootstrap`. There is **no cross-schema foreign key** to `organization.stores` (T11-A2).
 - The other business modules (`customer`, `supplier`, `catalog`, `inventory`,
   `purchasing`, `sales`, `cash`, `notification`, `reporting`) are scaffolded (POM only, single

@@ -42,6 +42,7 @@ public final class TenantUserReaderAdapter implements TenantUserReader {
             user.getId(),
             user.getEmail(),
             user.getRole(),
+            user.isActive(),
             stores.getOrDefault(user.getId(), List.of())))
         .toList();
   }

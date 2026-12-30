@@ -1,5 +1,10 @@
 package com.zim.identity.infrastructure.configuration;
 
+import com.zim.identity.application.handler.UserAccountChange;
+import com.zim.identity.application.handler.DeactivateUserHandler;
+import com.zim.identity.application.handler.ReactivateUserHandler;
+import com.zim.identity.application.handler.ChangeUserRoleHandler;
+import com.zim.identity.infrastructure.persistence.adapteur.UserAdministrationAdapter;
 import com.zim.identity.application.handler.ListUsersHandler;
 import com.zim.identity.infrastructure.persistence.adapteur.TenantUserReaderAdapter;
 import com.zim.identity.application.handler.FindOwnerEmailsHandler;
@@ -197,6 +202,42 @@ public class IdentityConfiguration {
       StoreDirectory storeDirectory
   ) {
     return new ListMyStoresHandler(storeMembershipRepository, storeDirectory);
+  }
+
+  @Bean
+  UserAccountChange userAccountChange(
+      SpringDataUserRepository users,
+      TenantActivity tenantActivity
+  ) {
+    return new UserAccountChange(
+        new UserAdministrationAdapter(users), tenantActivity);
+  }
+
+  @Bean
+  DeactivateUserHandler deactivateUserHandler(
+      UserAccountChange userAccountChange,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new DeactivateUserHandler(userAccountChange), transactionManager);
+  }
+
+  @Bean
+  ReactivateUserHandler reactivateUserHandler(
+      UserAccountChange userAccountChange,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new ReactivateUserHandler(userAccountChange), transactionManager);
+  }
+
+  @Bean
+  ChangeUserRoleHandler changeUserRoleHandler(
+      UserAccountChange userAccountChange,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new ChangeUserRoleHandler(userAccountChange), transactionManager);
   }
 
   @Bean

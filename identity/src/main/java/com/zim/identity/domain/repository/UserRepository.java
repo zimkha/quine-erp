@@ -28,7 +28,7 @@ public interface UserRepository {
 
   /**
    * Not tenant-scoped on purpose: the subject of a validated token is what
-   * gives the tenant.
+   * gives the tenant. A deactivated user is not found.
    */
   Optional<User> findBySubject(IdentitySubject subject);
 }

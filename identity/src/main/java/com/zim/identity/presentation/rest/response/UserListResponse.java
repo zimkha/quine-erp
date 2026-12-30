@@ -11,6 +11,7 @@ public record UserListResponse(List<Item> items) {
       UUID userId,
       String email,
       String role,
+      boolean active,
       List<UUID> storeIds
   ) {
   }
@@ -18,7 +19,8 @@ public record UserListResponse(List<Item> items) {
   public static UserListResponse from(List<TenantUserResult> users) {
     return new UserListResponse(users.stream()
         .map(user -> new Item(
-            user.userId(), user.email(), user.role(), user.storeIds()))
+            user.userId(), user.email(), user.role(), user.active(),
+            user.storeIds()))
         .toList());
   }
 }

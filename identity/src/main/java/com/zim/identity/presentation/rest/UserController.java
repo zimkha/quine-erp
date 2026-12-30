@@ -1,5 +1,16 @@
 package com.zim.identity.presentation.rest;
 
+import com.zim.identity.application.handler.DeactivateUserHandler;
+import com.zim.identity.application.handler.ReactivateUserHandler;
+import com.zim.identity.application.handler.ChangeUserRoleHandler;
+import com.zim.identity.application.command.DeactivateUserCommand;
+import com.zim.identity.application.command.ReactivateUserCommand;
+import com.zim.identity.application.command.ChangeUserRoleCommand;
+import com.zim.identity.presentation.rest.request.ChangeRoleRequest;
+import com.zim.identity.presentation.rest.response.UserStatusResponse;
+import com.zim.identity.presentation.rest.response.UserRoleResponse;
+import com.zim.identity.domain.valueobject.Role;
+import org.springframework.web.bind.annotation.PutMapping;
 import com.zim.identity.application.handler.ListUsersHandler;
 import com.zim.identity.presentation.rest.response.UserListResponse;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,15 +47,24 @@ public class UserController {
   private final AttachUserToStoreHandler attachUserToStore;
 
   private final ListUsersHandler listUsers;
+  private final DeactivateUserHandler deactivateUser;
+  private final ReactivateUserHandler reactivateUser;
+  private final ChangeUserRoleHandler changeRole;
 
   public UserController(
       CurrentTenantProvider tenantProvider,
       ListUsersHandler listUsers,
+      DeactivateUserHandler deactivateUser,
+      ReactivateUserHandler reactivateUser,
+      ChangeUserRoleHandler changeRole,
       CreateUserHandler createUser,
       AttachUserToStoreHandler attachUserToStore
   ) {
     this.tenantProvider = tenantProvider;
     this.listUsers = listUsers;
+    this.deactivateUser = deactivateUser;
+    this.reactivateUser = reactivateUser;
+    this.changeRole = changeRole;
     this.createUser = createUser;
     this.attachUserToStore = attachUserToStore;
   }
@@ -88,5 +108,29 @@ public class UserController {
     return ResponseEntity.status(HttpStatus.CREATED).body(
         new AttachStoreResponse(
             result.userId(), result.storeId(), result.attachedAt()));
+  }
+
+  @PostMapping("/{userId}/deactivation")
+  public UserStatusResponse deactivate(@PathVariable("userId") UUID userId) {
+    deactivateUser.handle(new DeactivateUserCommand(
+        tenantProvider.currentTenant(), userId));
+    return new UserStatusResponse(userId, false);
+  }
+
+  @PostMapping("/{userId}/reactivation")
+  public UserStatusResponse reactivate(@PathVariable("userId") UUID userId) {
+    reactivateUser.handle(new ReactivateUserCommand(
+        tenantProvider.currentTenant(), userId));
+    return new UserStatusResponse(userId, true);
+  }
+
+  @PutMapping("/{userId}/role")
+  public UserRoleResponse changeRole(
+      @PathVariable("userId") UUID userId,
+      @Valid @RequestBody ChangeRoleRequest request
+  ) {
+    Role role = changeRole.handle(new ChangeUserRoleCommand(
+        tenantProvider.currentTenant(), userId, request.role()));
+    return new UserRoleResponse(userId, role.name());
   }
 }

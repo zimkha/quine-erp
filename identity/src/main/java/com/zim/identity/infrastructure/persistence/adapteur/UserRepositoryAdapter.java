@@ -85,7 +85,7 @@ public final class UserRepositoryAdapter implements UserRepository {
 
   @Override
   public Optional<User> findBySubject(IdentitySubject subject) {
-    return repository.findByIdentitySubject(subject.value())
+    return repository.findActiveByIdentitySubject(subject.value())
         .map(mapper::toDomain);
   }
 
