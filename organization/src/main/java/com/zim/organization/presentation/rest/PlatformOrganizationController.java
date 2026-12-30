@@ -94,6 +94,9 @@ public class PlatformOrganizationController {
       throw new InvalidQueryParameterException("status: unknown value");
     }
     String query = q == null || q.isBlank() ? null : q.strip();
+    if (query != null && query.chars().anyMatch(Character::isISOControl)) {
+      throw new InvalidQueryParameterException("q: must be readable text");
+    }
     if (query != null && query.length() > MAX_QUERY) {
       throw new InvalidQueryParameterException(
           "q: must be at most " + MAX_QUERY + " characters");
@@ -149,7 +152,7 @@ public class PlatformOrganizationController {
       @Valid @RequestBody ReasonRequest request
   ) {
     PlatformActionResult result = suspend.handle(
-        id, currentAdmin.currentAdminId(), new Reason(request.reason()));
+        id, currentAdmin.currentAdminId(), reason(request));
     return new SuspensionResponse(
         result.organizationId(), result.status(), result.occurredAt());
   }
@@ -168,9 +171,19 @@ public class PlatformOrganizationController {
       @Valid @RequestBody ReasonRequest request
   ) {
     PlatformActionResult result = reject.handle(
-        id, currentAdmin.currentAdminId(), new Reason(request.reason()));
+        id, currentAdmin.currentAdminId(), reason(request));
     return new RejectionResponse(
         result.organizationId(), result.status(), result.occurredAt());
+  }
+
+  /** Stricter than {@code @NotBlank}: see {@link Reason}. */
+  private static Reason reason(ReasonRequest request) {
+    try {
+      return new Reason(request.reason());
+    } catch (IllegalArgumentException exception) {
+      throw new InvalidQueryParameterException(
+          "reason: must be readable text");
+    }
   }
 
   private static int integer(String name, String value, int min, int max) {

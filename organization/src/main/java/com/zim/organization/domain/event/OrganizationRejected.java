@@ -15,7 +15,7 @@ public record OrganizationRejected(
     Instant occurredAt
 ) implements DomainEvent {
 
-  public static final String TYPE = "organization.suspended.v1";
+  public static final String TYPE = "organization.rejected.v1";
 
   public OrganizationRejected {
     Objects.requireNonNull(eventId, "Event id cannot be null");

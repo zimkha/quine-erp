@@ -13,9 +13,16 @@ public record Reason(String value) {
   public Reason {
     Objects.requireNonNull(value, "Reason cannot be null");
     value = value.strip();
-    if (value.isEmpty() || value.length() > MAX_LENGTH) {
+    if (value.isEmpty() || value.length() > MAX_LENGTH
+        || value.chars().anyMatch(Reason::isForbidden)) {
       throw new IllegalArgumentException("Invalid reason");
     }
+  }
+
+  /** Line breaks and tabs are text; other controls cannot be stored. */
+  private static boolean isForbidden(int character) {
+    return Character.isISOControl(character)
+        && "\n\r\t".indexOf(character) < 0;
   }
 
   @Override

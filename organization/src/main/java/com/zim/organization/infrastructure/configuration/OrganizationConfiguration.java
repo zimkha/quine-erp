@@ -3,6 +3,7 @@ package com.zim.organization.infrastructure.configuration;
 import com.zim.organization.application.handler.GetPlatformOrganizationHandler;
 import com.zim.organization.application.handler.PlatformDeactivateStoreHandler;
 import com.zim.organization.application.handler.PlatformReactivateStoreHandler;
+import org.springframework.transaction.TransactionDefinition;
 import com.zim.organization.application.handler.GetOwnOrganizationHandler;
 import com.zim.organization.application.handler.PlatformOrganizationAction;
 import com.zim.organization.application.handler.PlatformSuspendOrganizationHandler;
@@ -194,10 +195,18 @@ public class OrganizationConfiguration {
   @Bean
   ListPlatformOrganizationsHandler listPlatformOrganizationsHandler(
       PlatformOrganizationReader platformOrganizationReader,
-      OwnerContactLookup ownerContactLookup
+      OwnerContactLookup ownerContactLookup,
+      PlatformTransactionManager transactionManager
   ) {
-    return new ListPlatformOrganizationsHandler(
-        platformOrganizationReader, ownerContactLookup);
+    // Page and totals from one snapshot: read committed would not give it.
+    DefaultTransactionAttribute snapshot = new DefaultTransactionAttribute();
+    snapshot.setReadOnly(true);
+    snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    return transactional(
+        new ListPlatformOrganizationsHandler(
+            platformOrganizationReader, ownerContactLookup),
+        transactionManager,
+        snapshot);
   }
 
   @Bean
@@ -418,11 +427,20 @@ public class OrganizationConfiguration {
       T handler,
       PlatformTransactionManager transactionManager
   ) {
+    return transactional(
+        handler, transactionManager, new DefaultTransactionAttribute());
+  }
+
+  private static <T> T transactional(
+      T handler,
+      PlatformTransactionManager transactionManager,
+      DefaultTransactionAttribute attribute
+  ) {
     NameMatchTransactionAttributeSource attributes =
         new NameMatchTransactionAttributeSource();
     attributes.addTransactionalMethod(
         "handle",
-        new DefaultTransactionAttribute()
+        attribute
     );
 
     ProxyFactory proxyFactory = new ProxyFactory(handler);
