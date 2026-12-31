@@ -205,6 +205,43 @@ class AuthenticationEndToEndIT {
     refused(403, "ACCESS_DENIED", post("/api/users/" + staffId + "/stores",
         staff, "{\"storeId\":\"" + hqA + "\"}"));
 
+    // --- the owner changes a role and deactivates an account, effective at once
+    String staffAccount = "/api/users/" + staffId;
+    refused(403, "ACCESS_DENIED",
+        post(staffAccount + "/deactivation", manager, ""));
+    refused(404, "USER_NOT_FOUND",
+        post(staffAccount + "/deactivation", ownerB, ""));
+    refused(404, "USER_NOT_FOUND",
+        put(staffAccount + "/role", ownerB, "{\"role\":\"MANAGER\"}"));
+    ok(200, put(staffAccount + "/role", ownerA, "{\"role\":\"MANAGER\"}"));
+    ok(200, get("/api/organization", staff));
+    refused(409, "USER_ALREADY_HAS_ROLE",
+        put(staffAccount + "/role", ownerA, "{\"role\":\"MANAGER\"}"));
+    ok(200, put(staffAccount + "/role", ownerA, "{\"role\":\"STAFF\"}"));
+    refused(403, "ACCESS_DENIED", get("/api/organization", staff));
+    refused(422, "INVALID_ROLE",
+        put(staffAccount + "/role", ownerA, "{\"role\":\"OWNER\"}"));
+    refused(409, "OWNER_CANNOT_BE_DEACTIVATED",
+        post("/api/users/" + ownerId + "/deactivation", ownerA, ""));
+    refused(409, "OWNER_ROLE_CANNOT_BE_CHANGED",
+        put("/api/users/" + ownerId + "/role", ownerA,
+            "{\"role\":\"STAFF\"}"));
+
+    ok(200, post(staffAccount + "/deactivation", ownerA, ""));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/me", staff));
+    refused(409, "USER_ALREADY_INACTIVE",
+        post(staffAccount + "/deactivation", ownerA, ""));
+    // A role change does not bring a deactivated user back.
+    ok(200, put(staffAccount + "/role", ownerA, "{\"role\":\"MANAGER\"}"));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/me", staff));
+    ok(200, put(staffAccount + "/role", ownerA, "{\"role\":\"STAFF\"}"));
+    assertThat(get("/api/users", ownerA).body()).contains("\"active\":false");
+    refused(409, "USER_INACTIVE", post(
+        "/api/users/" + staffId + "/stores", ownerA,
+        "{\"storeId\":\"" + hqA + "\"}"));
+    ok(200, post(staffAccount + "/reactivation", ownerA, ""));
+    assertThat(storeIds(staff)).containsExactly(second);
+
     // --- another tenant sees nothing
     refused(404, "ORGANIZATION_NOT_FOUND",
         post("/api/organizations/" + a + "/closure", ownerB, ""));
@@ -420,6 +457,11 @@ class AuthenticationEndToEndIT {
   private HttpResponse<String> post(String path, String token, String body)
       throws Exception {
     return send("POST", path, token, body);
+  }
+
+  private HttpResponse<String> put(String path, String token, String body)
+      throws Exception {
+    return send("PUT", path, token, body);
   }
 
   private HttpResponse<String> send(

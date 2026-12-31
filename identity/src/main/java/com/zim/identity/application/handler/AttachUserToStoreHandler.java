@@ -1,5 +1,7 @@
 package com.zim.identity.application.handler;
 
+import com.zim.identity.application.port.UserAdministration;
+import com.zim.identity.domain.rule.UserMustBeActiveToBeAttachedRule;
 import com.zim.identity.application.command.AttachUserToStoreCommand;
 import com.zim.identity.application.exception.UserNotFoundException;
 import com.zim.identity.application.port.ClockProvider;
@@ -10,7 +12,6 @@ import com.zim.identity.application.port.TenantActivity;
 import com.zim.identity.application.result.AttachUserToStoreResult;
 import com.zim.identity.domain.model.StoreMembership;
 import com.zim.identity.domain.repository.StoreMembershipRepository;
-import com.zim.identity.domain.repository.UserRepository;
 import com.zim.identity.domain.rule.UserMustNotBeAttachedTwiceRule;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.shared.domain.BusinessRuleViolationException;
@@ -23,7 +24,7 @@ import java.util.Objects;
 /** Attaches an existing user to an active store of the same tenant. */
 public class AttachUserToStoreHandler {
 
-  private final UserRepository userRepository;
+  private final UserAdministration users;
   private final StoreMembershipRepository membershipRepository;
   private final StoreDirectory storeDirectory;
   private final StoreMembershipIdGenerator membershipIdGenerator;
@@ -31,15 +32,15 @@ public class AttachUserToStoreHandler {
   private final TenantActivity tenantActivity;
 
   public AttachUserToStoreHandler(
-      UserRepository userRepository,
+      UserAdministration users,
       StoreMembershipRepository membershipRepository,
       StoreDirectory storeDirectory,
       StoreMembershipIdGenerator membershipIdGenerator,
       ClockProvider clockProvider,
       TenantActivity tenantActivity
   ) {
-    this.userRepository =
-        Objects.requireNonNull(userRepository, "User repository cannot be null");
+    this.users =
+        Objects.requireNonNull(users, "User repository cannot be null");
     this.membershipRepository = Objects.requireNonNull(
         membershipRepository,
         "Store membership repository cannot be null"
@@ -63,9 +64,8 @@ public class AttachUserToStoreHandler {
     UserId userId = new UserId(command.userId());
     StoreId storeId = new StoreId(command.storeId());
 
-    if (!userRepository.existsById(tenantId, userId)) {
-      throw new UserNotFoundException();
-    }
+    UserAdministration.Account account = users.find(tenantId, userId)
+        .orElseThrow(UserNotFoundException::new);
     if (storeDirectory.find(tenantId, storeId)
         .filter(StoreSnapshot::active)
         .isEmpty()) {
@@ -73,6 +73,12 @@ public class AttachUserToStoreHandler {
     }
 
     tenantActivity.requireActive(tenantId);
+
+    UserMustBeActiveToBeAttachedRule active =
+        new UserMustBeActiveToBeAttachedRule(account.active());
+    if (active.isBroken()) {
+      throw new BusinessRuleViolationException(active);
+    }
 
     UserMustNotBeAttachedTwiceRule rule = new UserMustNotBeAttachedTwiceRule(
         membershipRepository.exists(tenantId, userId, storeId)

@@ -32,6 +32,11 @@ public class UserEntity {
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
+  /** Written only by the targeted update: saving never revives a user. */
+  @Column(name = "active", nullable = false, insertable = false,
+      updatable = false)
+  private boolean active = true;
+
   protected UserEntity() {
   }
 
@@ -49,6 +54,10 @@ public class UserEntity {
     this.identitySubject = identitySubject;
     this.role = role;
     this.createdAt = createdAt;
+  }
+
+  public boolean isActive() {
+    return active;
   }
 
   public UUID getId() {

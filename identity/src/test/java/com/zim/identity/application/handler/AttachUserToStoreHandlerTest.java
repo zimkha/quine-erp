@@ -1,13 +1,11 @@
 package com.zim.identity.application.handler;
 
+import com.zim.identity.application.port.UserAdministration;
+import com.zim.identity.domain.valueobject.Role;
 import com.zim.identity.application.command.AttachUserToStoreCommand;
 import com.zim.identity.application.exception.UserNotFoundException;
 import com.zim.identity.application.port.StoreDirectory;
 import com.zim.identity.application.port.StoreSnapshot;
-import com.zim.identity.domain.model.User;
-import com.zim.identity.domain.repository.UserRepository;
-import com.zim.identity.domain.valueobject.Email;
-import com.zim.identity.domain.valueobject.IdentitySubject;
 import com.zim.identity.domain.valueobject.StoreMembershipId;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.identity.testing.InMemoryMemberships;
@@ -35,10 +33,11 @@ class AttachUserToStoreHandlerTest {
 
   private final TenantId tenant = TenantId.generate();
   private final UserId user = UserId.generate();
+  private boolean userActive = true;
   private final InMemoryMemberships memberships = new InMemoryMemberships();
   private final Stores stores = new Stores();
   private final AttachUserToStoreHandler handler = new AttachUserToStoreHandler(
-      new OneUser(tenant, user),
+      new OneUser(),
       memberships,
       stores,
       () -> new StoreMembershipId(UUID.randomUUID()),
@@ -132,36 +131,35 @@ class AttachUserToStoreHandlerTest {
     }
   }
 
-  private record OneUser(TenantId tenant, UserId user) implements UserRepository {
+  private final class OneUser implements UserAdministration {
 
     @Override
-    public boolean existsById(TenantId tenantId, UserId userId) {
-      return tenant.equals(tenantId) && user.equals(userId);
+    public Optional<Account> find(TenantId tenantId, UserId userId) {
+      return tenant.equals(tenantId) && user.equals(userId)
+          ? Optional.of(new Account(Role.STAFF, userActive))
+          : Optional.empty();
     }
 
     @Override
-    public Optional<User> findBySubject(IdentitySubject subject) {
+    public boolean setActive(TenantId tenantId, UserId userId, boolean active) {
       throw new UnsupportedOperationException();
     }
 
     @Override
-    public void save(User saved) {
+    public boolean setRole(TenantId tenantId, UserId userId, Role role) {
       throw new UnsupportedOperationException();
     }
+  }
 
-    @Override
-    public boolean existsByEmail(Email email) {
-      throw new UnsupportedOperationException();
-    }
+  @Test
+  void shouldAttachNoStoreToADeactivatedUser() {
+    userActive = false;
+    StoreId store = stores.add(tenant, true);
 
-    @Override
-    public boolean existsOwnerByTenantId(TenantId tenantId) {
-      throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public Optional<User> findByEmail(Email email) {
-      throw new UnsupportedOperationException();
-    }
+    assertThatThrownBy(() -> attach(tenant, user, store))
+        .isInstanceOf(BusinessRuleViolationException.class)
+        .extracting("code")
+        .isEqualTo("USER_INACTIVE");
+    assertThat(memberships.findAllByUser(tenant, user)).isEmpty();
   }
 }

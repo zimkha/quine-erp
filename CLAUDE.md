@@ -87,8 +87,11 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   through the `IdentityProviderAccounts` port (deleted again if the transaction does not commit; a Keycloak failure
   is 503 `IDENTITY_PROVIDER_UNAVAILABLE`). Registration creates the owner in the registration transaction;
   `POST /api/users` lets the owner add `MANAGER` and `STAFF` users, `POST /api/users/{id}/stores` attaches them,
-  `GET /api/users` lists the tenant's users with their stores (owner only). `GET /api/me` and `/api/me/stores` are user-scoped. `identity` sees stores only through its `StoreDirectory` port,
-  implemented in `bootstrap`. There is **no cross-schema foreign key** to `organization.stores` (T11-A2).
+  `GET /api/users` lists the tenant's users with their stores (owner only). The owner changes a role
+  (`PUT /api/users/{id}/role`) and deactivates or reactivates an account; the owner's own account is untouchable. A
+  deactivated user is refused from the next request (401), cannot be attached to a store, and keeps their Keycloak
+  account. `GET /api/me` and `/api/me/stores` are user-scoped. `identity` sees stores only through its
+  `StoreDirectory` port, implemented in `bootstrap`. There is **no cross-schema foreign key** to `organization.stores` (T11-A2).
 - The other business modules (`customer`, `supplier`, `catalog`, `inventory`,
   `purchasing`, `sales`, `cash`, `notification`, `reporting`) are scaffolded (POM only, single
   placeholder `Main.java`) and not yet implemented.
@@ -181,7 +184,7 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
 - `bootstrap/security/SecurityConfiguration` is the only place that says who may call what. `spring-boot-starter-*`
   security dependencies stay in `bootstrap`. A new route is refused to all but `OWNER` until listed there.
 - Roles: `OWNER` (everything), `MANAGER` (every store of the tenant, attached or not), `STAFF` (their own `/api/me`).
-  Users are created and attached only while the organization is `ACTIVE` (`ORGANIZATION_<STATE>` otherwise). Refusals: 401
+  Users are created, attached, deactivated, reactivated and re-roled only while the organization is `ACTIVE` (`ORGANIZATION_<STATE>` otherwise). Refusals: 401
   `TENANT_NOT_RESOLVED` (no, bad or unknown token), 403 `ACCESS_DENIED` (role), in the standard body.
 - `/api/platform/**` is a separate chain and Keycloak realm (`quine-platform`): 401 `AUTHENTICATION_REQUIRED`;
   an admin is a row of `identity.platform_admins`, declared at start-up with `QUINE_PLATFORM_BOOTSTRAP_SUBJECT`

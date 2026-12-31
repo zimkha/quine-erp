@@ -1,5 +1,6 @@
 package com.zim.identity.infrastructure.persistence.repository;
 
+import org.springframework.data.jpa.repository.Modifying;
 import java.util.Collection;
 import java.util.List;
 import com.zim.identity.infrastructure.persistence.entity.UserEntity;
@@ -28,7 +29,29 @@ public interface SpringDataUserRepository
 
   List<UserEntity> findByTenantIdOrderByCreatedAtAscIdAsc(UUID tenantId);
 
-  Optional<UserEntity> findByIdentitySubject(String identitySubject);
+  /** A deactivated user is nobody: their token opens nothing. */
+  @Query("select e from UserEntity e "
+      + "where e.identitySubject = :subject and e.active = true")
+  Optional<UserEntity> findActiveByIdentitySubject(
+      @Param("subject") String subject);
+
+  Optional<UserEntity> findByTenantIdAndId(UUID tenantId, UUID id);
+
+  @Modifying
+  @Query("update UserEntity e set e.active = :active "
+      + "where e.tenantId = :tenantId and e.id = :id and e.active <> :active")
+  int updateActive(
+      @Param("tenantId") UUID tenantId,
+      @Param("id") UUID id,
+      @Param("active") boolean active);
+
+  @Modifying
+  @Query("update UserEntity e set e.role = :role "
+      + "where e.tenantId = :tenantId and e.id = :id and e.role <> :role")
+  int updateRole(
+      @Param("tenantId") UUID tenantId,
+      @Param("id") UUID id,
+      @Param("role") String role);
 
   boolean existsByTenantIdAndId(UUID tenantId, UUID id);
 
