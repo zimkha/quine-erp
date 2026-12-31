@@ -46,9 +46,9 @@ public final class Email {
   /**
    * Same normalization (trim, lower-case) and same validation as the
    * constructor, but a malformed address is an empty result, not an
-   * exception: the unauthenticated login path must not use exceptions for
-   * control flow, and a malformed address takes the same path as an unknown
-   * one. A {@code null} is also empty.
+   * exception, so a lookup by e-mail (kept for T11b and T7c') does not use
+   * exceptions for control flow, and a malformed address takes the same path
+   * as an unknown one. A {@code null} is also empty.
    */
   public static Optional<Email> parse(String value) {
     if (value == null) {

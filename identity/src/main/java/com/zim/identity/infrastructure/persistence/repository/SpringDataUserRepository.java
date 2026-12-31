@@ -13,8 +13,9 @@ public interface SpringDataUserRepository
 
   /**
    * The unique index is on {@code lower(email)}, so the comparison is on
-   * {@code lower(e.email)} to be served by it (login is unauthenticated: a
-   * sequential scan there would be a cheap way to load the database). The
+   * {@code lower(e.email)} to be served by it (registration is public and
+   * unauthenticated: a sequential scan there would be a cheap way to load the
+   * database). The
    * parameter is already normalized (see {@code Email}).
    */
   @Query("select count(e) > 0 from UserEntity e where lower(e.email) = :email")
