@@ -218,6 +218,11 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
   advice with a matching handler wins, even over a more specific one later). Every slice or IT that imports a
   controller also imports `WebSharedConfiguration`, and `bootstrap` imports it once.
 
+**Lists**
+- Every endpoint returning a list is paginated: `page` and `size` (default 0 and 20, at most 100), response
+  `{items, page, size, totalElements}`, parameters read with `QueryParameters` (`web-shared`).
+- Business lists (catalog, stock, sales, cash, suppliers, customers, and so on) also offer search (`q`).
+
 **Validation messages** (`docs/tickets/validation-message-locale.md`)
 - Build each message from the constraint type with the pinned texts, never `getDefaultMessage()` or
   default-locale formatting. No `ValidationMessages.properties`.
