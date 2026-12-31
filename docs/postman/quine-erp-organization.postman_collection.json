@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "606c13be-547c-4acd-b383-a9c2d7db439d",
     "name": "quine-erp — Organization API",
-    "description": "Test data and assertions for every organization endpoint (register, T5a–T5e).\n\n**Run the whole collection in order** (Collection Runner or newman). Each request stores the ids that later requests need.\n\n**Authentication:** every request but registration carries a Keycloak token. The collection gets them from the dev realms (password grant, dev-only clients). The tenant, stores and role come from the database, never from a header.\n\n**Run it** against `docker compose up`, giving the platform admin password you exported:\n`newman run docs/postman/quine-erp-organization.postman_collection.json -e docs/postman/quine-erp-local.postman_environment.json --env-var platformAdminPassword=\"$QUINE_PLATFORM_ADMIN_PASSWORD\"`\n\nThrowaway owner and member passwords are generated at each run, so none is stored in this file.\n\nClients must branch on `code` only. `message` is developer-facing English (T5f).",
+    "description": "Test data and assertions for every endpoint: organization, users and platform administration.\n\n**Run the whole collection in order** (Collection Runner or newman). Each request stores the ids that later requests need.\n\n**Authentication:** every request but registration carries a Keycloak token. The collection gets them from the dev realms (password grant, dev-only clients). The tenant, stores and role come from the database, never from a header.\n\n**Run it** against `docker compose up`, giving the platform admin password you exported:\n`newman run docs/postman/quine-erp-organization.postman_collection.json -e docs/postman/quine-erp-local.postman_environment.json --env-var platformAdminPassword=\"$QUINE_PLATFORM_ADMIN_PASSWORD\"`\n\nThrowaway owner and member passwords are generated at each run, so none is stored in this file.\n\nClients must branch on `code` only. `message` is developer-facing English (T5f).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -2802,6 +2802,1109 @@
           }
         }
       ]
+    },
+    {
+      "name": "8. User accounts — list, role, deactivation",
+      "item": [
+        {
+          "name": "List users → owner, manager and staff",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"the three accounts, owner first\", () => { const body = pm.response.json(); pm.expect(body.items[0].role).to.eql(\"OWNER\"); pm.expect(body.items.map(u => u.role)).to.include.members([\"MANAGER\",\"STAFF\"]); });",
+                  "pm.collectionVariables.set(\"staffId\", pm.response.json().items.find(u => u.email === pm.collectionVariables.get(\"staffEmail\")).userId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users"
+          }
+        },
+        {
+          "name": "Manager cannot list users → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"code is ACCESS_DENIED\", () => pm.expect(pm.response.json().code).to.eql(\"ACCESS_DENIED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users"
+          }
+        },
+        {
+          "name": "Another tenant cannot touch the account → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"code is USER_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"USER_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{staffId}}/deactivation"
+          }
+        },
+        {
+          "name": "Staff becomes manager → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"new role\", () => { const body = pm.response.json(); pm.expect(body.role).to.eql(\"MANAGER\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{staffId}}/role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"role\":\"MANAGER\"}"
+            }
+          }
+        },
+        {
+          "name": "Same role again → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is USER_ALREADY_HAS_ROLE\", () => pm.expect(pm.response.json().code).to.eql(\"USER_ALREADY_HAS_ROLE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{staffId}}/role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"role\":\"MANAGER\"}"
+            }
+          }
+        },
+        {
+          "name": "Back to staff → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{staffId}}/role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"role\":\"STAFF\"}"
+            }
+          }
+        },
+        {
+          "name": "OWNER cannot be assigned → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"code is INVALID_ROLE\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_ROLE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{staffId}}/role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"role\":\"OWNER\"}"
+            }
+          }
+        },
+        {
+          "name": "The owner cannot be deactivated → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is OWNER_CANNOT_BE_DEACTIVATED\", () => pm.expect(pm.response.json().code).to.eql(\"OWNER_CANNOT_BE_DEACTIVATED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{ownerIdB}}/deactivation"
+          }
+        },
+        {
+          "name": "The owner's role cannot change → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is OWNER_ROLE_CANNOT_BE_CHANGED\", () => pm.expect(pm.response.json().code).to.eql(\"OWNER_ROLE_CANNOT_BE_CHANGED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{ownerIdB}}/role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"role\":\"STAFF\"}"
+            }
+          }
+        },
+        {
+          "name": "Deactivate the staff member → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"inactive\", () => { const body = pm.response.json(); pm.expect(body.active).to.eql(false); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{staffId}}/deactivation"
+          }
+        },
+        {
+          "name": "Their token no longer works → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"code is TENANT_NOT_RESOLVED\", () => pm.expect(pm.response.json().code).to.eql(\"TENANT_NOT_RESOLVED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me"
+          }
+        },
+        {
+          "name": "Deactivate again → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is USER_ALREADY_INACTIVE\", () => pm.expect(pm.response.json().code).to.eql(\"USER_ALREADY_INACTIVE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{staffId}}/deactivation"
+          }
+        },
+        {
+          "name": "No store for a deactivated user → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is USER_INACTIVE\", () => pm.expect(pm.response.json().code).to.eql(\"USER_INACTIVE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{staffId}}/stores",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"storeId\":\"{{hqB}}\"}"
+            }
+          }
+        },
+        {
+          "name": "Reactivate → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"active\", () => { const body = pm.response.json(); pm.expect(body.active).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{staffId}}/reactivation"
+          }
+        },
+        {
+          "name": "Reactivate again → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is USER_ALREADY_ACTIVE\", () => pm.expect(pm.response.json().code).to.eql(\"USER_ALREADY_ACTIVE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{staffId}}/reactivation"
+          }
+        },
+        {
+          "name": "Their token works again → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Platform moderation and own organization",
+      "item": [
+        {
+          "name": "Platform admin token (fresh)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"adminToken\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/quine-platform/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "quine-platform-dev-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "{{platformAdminEmail}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{platformAdminPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Own organization → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"no tenant id, with stores\", () => { const body = pm.response.json(); pm.expect(body).not.to.have.property(\"tenantId\"); pm.expect(body.stores).to.be.an(\"array\").that.is.not.empty; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/organization"
+          }
+        },
+        {
+          "name": "Staff cannot read the organization → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"code is ACCESS_DENIED\", () => pm.expect(pm.response.json().code).to.eql(\"ACCESS_DENIED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/organization"
+          }
+        },
+        {
+          "name": "Organization detail → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"stores, owner e-mail, no tenant id\", () => { const body = pm.response.json(); pm.expect(body.ownerEmail).to.be.a(\"string\"); pm.expect(body.stores).to.be.an(\"array\"); pm.expect(body).not.to.have.property(\"tenantId\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}"
+          }
+        },
+        {
+          "name": "Unknown organization → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"code is ORGANIZATION_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"ORGANIZATION_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{$randomUUID}}"
+          }
+        },
+        {
+          "name": "Deactivate a store → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/stores/{{storeB2}}/deactivation"
+          }
+        },
+        {
+          "name": "Deactivate it again → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is STORE_ALREADY_INACTIVE\", () => pm.expect(pm.response.json().code).to.eql(\"STORE_ALREADY_INACTIVE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/stores/{{storeB2}}/deactivation"
+          }
+        },
+        {
+          "name": "Reactivate it → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"active\", () => { const body = pm.response.json(); pm.expect(body.active).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/stores/{{storeB2}}/reactivation"
+          }
+        },
+        {
+          "name": "Reactivate again → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is STORE_ALREADY_ACTIVE\", () => pm.expect(pm.response.json().code).to.eql(\"STORE_ALREADY_ACTIVE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/stores/{{storeB2}}/reactivation"
+          }
+        },
+        {
+          "name": "Search and counts → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"a count per status\", () => { const body = pm.response.json(); pm.expect(body.countsByStatus).to.have.all.keys(\"PENDING_ACTIVATION\",\"ACTIVE\",\"SUSPENDED\",\"CLOSED\",\"REJECTED\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations?q=sarl&size=100"
+          }
+        },
+        {
+          "name": "Suspension without a reason → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"code is VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/suspension",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"  \"}"
+            }
+          }
+        },
+        {
+          "name": "Suspend → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"suspended\", () => { const body = pm.response.json(); pm.expect(body.status).to.eql(\"SUSPENDED\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/suspension",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Demo suspension\"}"
+            }
+          }
+        },
+        {
+          "name": "Suspend again → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is ORGANIZATION_ALREADY_SUSPENDED\", () => pm.expect(pm.response.json().code).to.eql(\"ORGANIZATION_ALREADY_SUSPENDED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/suspension",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Again\"}"
+            }
+          }
+        },
+        {
+          "name": "Suspended tenant cannot create a user → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is ORGANIZATION_SUSPENDED\", () => pm.expect(pm.response.json().code).to.eql(\"ORGANIZATION_SUSPENDED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"late-{{runSuffix}}@example.com\",\"password\":\"{{ownerPassword}}\",\"role\":\"STAFF\",\"storeIds\":[\"{{hqB}}\"]}"
+            }
+          }
+        },
+        {
+          "name": "Suspended tenant still reads its organization → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status\", () => { const body = pm.response.json(); pm.expect(body.status).to.eql(\"SUSPENDED\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/organization"
+          }
+        },
+        {
+          "name": "Reinstate → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"active\", () => { const body = pm.response.json(); pm.expect(body.status).to.eql(\"ACTIVE\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/reinstatement"
+          }
+        },
+        {
+          "name": "Reinstate again → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is ORGANIZATION_ALREADY_ACTIVE\", () => pm.expect(pm.response.json().code).to.eql(\"ORGANIZATION_ALREADY_ACTIVE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/reinstatement"
+          }
+        },
+        {
+          "name": "An active organization cannot be rejected → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is ORGANIZATION_CANNOT_BE_REJECTED\", () => pm.expect(pm.response.json().code).to.eql(\"ORGANIZATION_CANNOT_BE_REJECTED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/rejection",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"No\"}"
+            }
+          }
+        },
+        {
+          "name": "Register one to reject → 201",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"refusedEmail\", \"refused-\" + Date.now() + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"refusedOrg\", pm.response.json().organizationId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/organizations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"organizationName\": \"Refused\", \"legalName\": \"Refused SARL {{runSuffix}}\", \"currencyCode\": \"XOF\", \"headquartersCode\": \"HQ-1\", \"headquartersName\": \"Siege\", \"ownerEmail\": \"{{refusedEmail}}\", \"ownerPassword\": \"{{ownerPassword}}\"}"
+            }
+          }
+        },
+        {
+          "name": "Reject it → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"rejected\", () => { const body = pm.response.json(); pm.expect(body.status).to.eql(\"REJECTED\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{refusedOrg}}/rejection",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Incomplete file\"}"
+            }
+          }
+        },
+        {
+          "name": "Reject again → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is ORGANIZATION_ALREADY_REJECTED\", () => pm.expect(pm.response.json().code).to.eql(\"ORGANIZATION_ALREADY_REJECTED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{refusedOrg}}/rejection",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Again\"}"
+            }
+          }
+        },
+        {
+          "name": "Its legal name is free again → 201",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"retryEmail\", \"retry-\" + Date.now() + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/organizations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"organizationName\": \"Refused\", \"legalName\": \"Refused SARL {{runSuffix}}\", \"currencyCode\": \"XOF\", \"headquartersCode\": \"HQ-1\", \"headquartersName\": \"Siege\", \"ownerEmail\": \"{{retryEmail}}\", \"ownerPassword\": \"{{ownerPassword}}\"}"
+            }
+          }
+        }
+      ]
     }
   ],
   "variable": [
@@ -2859,6 +3962,22 @@
     },
     {
       "key": "ownerEmailAUpper",
+      "value": ""
+    },
+    {
+      "key": "staffId",
+      "value": ""
+    },
+    {
+      "key": "refusedEmail",
+      "value": ""
+    },
+    {
+      "key": "retryEmail",
+      "value": ""
+    },
+    {
+      "key": "refusedOrg",
       "value": ""
     }
   ]
