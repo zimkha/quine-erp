@@ -12,7 +12,8 @@ public record ProductDescription(String value) {
     Objects.requireNonNull(value, "Product description cannot be null");
     value = value.strip();
     if (value.isEmpty() || value.length() > MAX
-        || value.chars().anyMatch(ProductDescription::isForbidden)) {
+        || value.chars().anyMatch(ProductDescription::isForbidden)
+        || TextRules.hasUnpairedSurrogate(value)) {
       throw new InvalidValueException("INVALID_PRODUCT_DESCRIPTION",
           "Product description must be at most 2000 readable characters");
     }

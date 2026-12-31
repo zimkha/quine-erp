@@ -70,6 +70,9 @@ class ProductHandlersTest {
         "ORGANIZATION_SUSPENDED");
     refused(() -> list.handle(new ListProductsQuery(tenantA, 0, 20)),
         "ORGANIZATION_SUSPENDED");
+    UUID existing = catalog.products.getFirst().id().value();
+    refused(() -> get.handle(new GetProductQuery(tenantA, existing)),
+        "ORGANIZATION_SUSPENDED");
     assertThat(catalog.products).hasSize(1);
     assertThat(catalog.events).hasSize(1);
   }

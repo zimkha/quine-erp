@@ -11,6 +11,7 @@ import com.zim.catalog.application.result.ProductResult;
 import com.zim.catalog.domain.rule.ProductSkuMustBeUniqueRule;
 import com.zim.catalog.domain.valueobject.UnitOfMeasure;
 import com.zim.catalog.presentation.rest.exception.CatalogApiExceptionHandler;
+import com.zim.shared.domain.BusinessRule;
 import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.TenantId;
 import com.zim.shared.tenant.CurrentTenantProvider;
@@ -34,6 +35,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -144,6 +146,43 @@ class ProductControllerTest {
   }
 
   @Test
+  void shouldLimitTheNameAndTheDescription() throws Exception {
+    create("{\"sku\":\"A\",\"name\":\"" + "n".repeat(201)
+        + "\",\"unit\":\"BAG\"}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    create("{\"sku\":\"A\",\"name\":\"n\",\"unit\":\"BAG\",\"description\":\""
+        + "d".repeat(2001) + "\"}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    verifyNoInteractions(create);
+  }
+
+  @Test
+  void shouldUseFixedPagingMessagesAndAcceptTheBounds() throws Exception {
+    mockMvc.perform(get("/api/products?page=secret-1f9d"))
+        .andExpect(jsonPath("$.message").value("page: must be between 0 and 1000000"));
+    mockMvc.perform(get("/api/products?size=101"))
+        .andExpect(jsonPath("$.message").value("size: must be between 1 and 100"));
+    when(list.handle(new ListProductsQuery(tenant, 1_000_000, 100)))
+        .thenReturn(new ProductPage(List.of(), 1_000_000, 100, 0));
+    mockMvc.perform(get("/api/products?page=1000000&size=100"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void shouldAnswerTheOrganizationState() throws Exception {
+    BusinessRule suspended = mock(BusinessRule.class);
+    when(suspended.code()).thenReturn("ORGANIZATION_SUSPENDED");
+    when(suspended.message()).thenReturn("The organization is not active");
+    doThrow(new BusinessRuleViolationException(suspended)).when(list).handle(any());
+
+    mockMvc.perform(get("/api/products"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("ORGANIZATION_SUSPENDED"));
+  }
+
+  @Test
   void shouldAnswerNotFoundAndMalformedIds() throws Exception {
     when(getProduct.handle(any())).thenThrow(new ProductNotFoundException());
 
@@ -162,7 +201,9 @@ class ProductControllerTest {
 
     create(VALID).andExpect(status().isUnauthorized());
     mockMvc.perform(get("/api/products")).andExpect(status().isUnauthorized());
-    verifyNoInteractions(create, list);
+    mockMvc.perform(get("/api/products/" + UUID.randomUUID()))
+        .andExpect(status().isUnauthorized());
+    verifyNoInteractions(create, list, getProduct);
   }
 
   private ResultActions create(String body) throws Exception {

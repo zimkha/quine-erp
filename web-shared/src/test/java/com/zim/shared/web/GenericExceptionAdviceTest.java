@@ -69,6 +69,14 @@ class GenericExceptionAdviceTest {
   }
 
   @Test
+  void shouldAnswer400ForARefusedQueryParameter() throws Exception {
+    ResultActions result = mockMvc.perform(get("/api/test/probe/query-parameter"));
+
+    expectError(result, 400, "VALIDATION_FAILED",
+        "size: must be between 1 and 100");
+  }
+
+  @Test
   void shouldAnswer400ForMalformedPathId() throws Exception {
     ResultActions result = mockMvc.perform(
         get("/api/test/probe/by-id/" + RAW_INPUT));
@@ -221,6 +229,11 @@ class GenericExceptionAdviceTest {
 
   @RestController
   static class ProbeController {
+
+    @GetMapping("/api/test/probe/query-parameter")
+    void refuseQueryParameter() {
+      throw new InvalidQueryParameterException("size: must be between 1 and 100");
+    }
 
     @PostMapping("/api/test/probe/validate")
     String validate(@Valid @RequestBody ProbeBody body) {

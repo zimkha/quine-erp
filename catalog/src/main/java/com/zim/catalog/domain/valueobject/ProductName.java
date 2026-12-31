@@ -12,7 +12,8 @@ public record ProductName(String value) {
     Objects.requireNonNull(value, "Product name cannot be null");
     value = value.strip();
     if (value.isEmpty() || value.length() > MAX
-        || value.chars().anyMatch(Character::isISOControl)) {
+        || value.chars().anyMatch(Character::isISOControl)
+        || TextRules.hasUnpairedSurrogate(value)) {
       throw new InvalidValueException("INVALID_PRODUCT_NAME",
           "Product name must be 1 to 200 readable characters");
     }

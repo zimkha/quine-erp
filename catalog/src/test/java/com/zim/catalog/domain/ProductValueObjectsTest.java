@@ -65,6 +65,14 @@ class ProductValueObjectsTest {
   }
 
   @Test
+  void shouldRefuseHalfOfASurrogatePair() {
+    assertInvalid(() -> new ProductName("a\ud800b"), "INVALID_PRODUCT_NAME");
+    assertInvalid(() -> ProductDescription.ofNullable("a\udc00"),
+        "INVALID_PRODUCT_DESCRIPTION");
+    assertThat(new ProductName("a\ud83d\ude00").value()).isEqualTo("a\ud83d\ude00");
+  }
+
+  @Test
   void shouldOnlyAcceptTheListedUnits() {
     assertThat(UnitOfMeasure.parse("BAG")).isEqualTo(UnitOfMeasure.BAG);
     assertInvalid(() -> UnitOfMeasure.parse("bag"), "INVALID_UNIT");
