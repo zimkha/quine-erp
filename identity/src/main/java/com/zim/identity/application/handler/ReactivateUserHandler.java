@@ -27,6 +27,9 @@ public class ReactivateUserHandler {
             account.role(), "OWNER_CANNOT_BE_REACTIVATED"),
         new UserMustBeInactiveToBeReactivatedRule(account.active()));
 
-    change.users().setActive(command.tenantId(), userId, true);
+    if (!change.users().setActive(command.tenantId(), userId, true)) {
+      // Another request got there first.
+      change.refuse(new UserMustBeInactiveToBeReactivatedRule(true));
+    }
   }
 }

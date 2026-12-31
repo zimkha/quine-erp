@@ -27,6 +27,9 @@ public class DeactivateUserHandler {
             account.role(), "OWNER_CANNOT_BE_DEACTIVATED"),
         new UserMustBeActiveToBeDeactivatedRule(account.active()));
 
-    change.users().setActive(command.tenantId(), userId, false);
+    if (!change.users().setActive(command.tenantId(), userId, false)) {
+      // Another request got there first.
+      change.refuse(new UserMustBeActiveToBeDeactivatedRule(false));
+    }
   }
 }

@@ -19,7 +19,9 @@ public interface UserAdministration {
   /** Empty for another tenant's user, as for an unknown one. */
   Optional<Account> find(TenantId tenantId, UserId userId);
 
-  void setActive(TenantId tenantId, UserId userId, boolean active);
+  /** False when the account already was in that state: nothing was written. */
+  boolean setActive(TenantId tenantId, UserId userId, boolean active);
 
-  void setRole(TenantId tenantId, UserId userId, Role role);
+  /** False when the account already had that role. */
+  boolean setRole(TenantId tenantId, UserId userId, Role role);
 }

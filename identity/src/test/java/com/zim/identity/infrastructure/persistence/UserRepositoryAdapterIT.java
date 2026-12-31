@@ -1,5 +1,6 @@
 package com.zim.identity.infrastructure.persistence;
 
+import org.springframework.transaction.annotation.Transactional;
 import com.zim.identity.domain.model.User;
 import com.zim.identity.domain.valueobject.Email;
 import com.zim.identity.domain.valueobject.IdentitySubject;
@@ -59,6 +60,29 @@ class UserRepositoryAdapterIT extends PostgresIntegrationTest {
     assertThat(repository.findBySubject(new IdentitySubject("unknown")))
         .isEmpty();
     assertThat(found.createdAt()).isEqualTo(NOW);
+  }
+
+  @Test
+  @Transactional
+  void shouldUpdateOneColumnWithinTheTenantOnly() {
+    TenantId tenant = TenantId.generate();
+    String email = unique("member");
+    User member = member(tenant, email);
+    repository.save(member);
+    UUID id = member.id().value();
+    UUID other = TenantId.generate().value();
+
+    assertThat(springDataRepository.updateActive(other, id, false)).isZero();
+    assertThat(springDataRepository.updateRole(other, id, "MANAGER")).isZero();
+    assertThat(springDataRepository.updateActive(tenant.value(), id, false))
+        .isEqualTo(1);
+    assertThat(springDataRepository.updateActive(tenant.value(), id, false))
+        .isZero();
+    assertThat(repository.findBySubject(member.subject())).isEmpty();
+
+    // Saving an account never brings it back.
+    repository.save(member);
+    assertThat(repository.findBySubject(member.subject())).isEmpty();
   }
 
   @Test

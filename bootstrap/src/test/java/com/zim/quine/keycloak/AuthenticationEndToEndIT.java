@@ -236,6 +236,9 @@ class AuthenticationEndToEndIT {
     refused(401, "TENANT_NOT_RESOLVED", get("/api/me", staff));
     ok(200, put(staffAccount + "/role", ownerA, "{\"role\":\"STAFF\"}"));
     assertThat(get("/api/users", ownerA).body()).contains("\"active\":false");
+    refused(409, "USER_INACTIVE", post(
+        "/api/users/" + staffId + "/stores", ownerA,
+        "{\"storeId\":\"" + hqA + "\"}"));
     ok(200, post(staffAccount + "/reactivation", ownerA, ""));
     assertThat(storeIds(staff)).containsExactly(second);
 

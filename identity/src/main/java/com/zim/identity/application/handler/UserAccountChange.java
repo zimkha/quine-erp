@@ -38,8 +38,12 @@ public class UserAccountChange {
     tenantActivity.requireActive(tenantId);
     for (BusinessRule rule : rules) {
       if (rule.isBroken()) {
-        throw new BusinessRuleViolationException(rule);
+        refuse(rule);
       }
     }
+  }
+
+  void refuse(BusinessRule rule) {
+    throw new BusinessRuleViolationException(rule);
   }
 }

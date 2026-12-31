@@ -136,7 +136,7 @@ public class IdentityConfiguration {
   /** The store directory has no default: bootstrap provides the adapter. */
   @Bean
   AttachUserToStoreHandler attachUserToStoreHandler(
-      UserRepository userRepository,
+      SpringDataUserRepository users,
       StoreMembershipRepository storeMembershipRepository,
       StoreDirectory storeDirectory,
       StoreMembershipIdGenerator storeMembershipIdGenerator,
@@ -146,7 +146,7 @@ public class IdentityConfiguration {
   ) {
     return transactional(
         new AttachUserToStoreHandler(
-            userRepository,
+            new UserAdministrationAdapter(users),
             storeMembershipRepository,
             storeDirectory,
             storeMembershipIdGenerator,

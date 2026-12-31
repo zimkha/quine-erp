@@ -35,7 +35,7 @@ public class UserEntity {
   /** Written only by the targeted update: saving never revives a user. */
   @Column(name = "active", nullable = false, insertable = false,
       updatable = false)
-  private boolean active;
+  private boolean active = true;
 
   protected UserEntity() {
   }

@@ -39,16 +39,16 @@ public interface SpringDataUserRepository
 
   @Modifying
   @Query("update UserEntity e set e.active = :active "
-      + "where e.tenantId = :tenantId and e.id = :id")
-  void updateActive(
+      + "where e.tenantId = :tenantId and e.id = :id and e.active <> :active")
+  int updateActive(
       @Param("tenantId") UUID tenantId,
       @Param("id") UUID id,
       @Param("active") boolean active);
 
   @Modifying
   @Query("update UserEntity e set e.role = :role "
-      + "where e.tenantId = :tenantId and e.id = :id")
-  void updateRole(
+      + "where e.tenantId = :tenantId and e.id = :id and e.role <> :role")
+  int updateRole(
       @Param("tenantId") UUID tenantId,
       @Param("id") UUID id,
       @Param("role") String role);

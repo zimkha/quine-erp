@@ -29,7 +29,10 @@ public class ChangeUserRoleHandler {
             account.role(), "OWNER_ROLE_CANNOT_BE_CHANGED"),
         new UserRoleMustChangeRule(account.role(), role));
 
-    change.users().setRole(command.tenantId(), userId, role);
+    if (!change.users().setRole(command.tenantId(), userId, role)) {
+      // Another request got there first.
+      change.refuse(new UserRoleMustChangeRule(role, role));
+    }
     return role;
   }
 }

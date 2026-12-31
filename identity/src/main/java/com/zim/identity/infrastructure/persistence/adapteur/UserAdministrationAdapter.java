@@ -25,12 +25,12 @@ public final class UserAdministrationAdapter implements UserAdministration {
   }
 
   @Override
-  public void setActive(TenantId tenantId, UserId userId, boolean active) {
-    users.updateActive(tenantId.value(), userId.value(), active);
+  public boolean setActive(TenantId tenantId, UserId userId, boolean active) {
+    return users.updateActive(tenantId.value(), userId.value(), active) == 1;
   }
 
   @Override
-  public void setRole(TenantId tenantId, UserId userId, Role role) {
-    users.updateRole(tenantId.value(), userId.value(), role.name());
+  public boolean setRole(TenantId tenantId, UserId userId, Role role) {
+    return users.updateRole(tenantId.value(), userId.value(), role.name()) == 1;
   }
 }
