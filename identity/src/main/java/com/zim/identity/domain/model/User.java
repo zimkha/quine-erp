@@ -1,7 +1,7 @@
 package com.zim.identity.domain.model;
 
 import com.zim.identity.domain.valueobject.Email;
-import com.zim.identity.domain.valueobject.PasswordHash;
+import com.zim.identity.domain.valueobject.IdentitySubject;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.shared.domain.AggregateRoot;
 import com.zim.shared.domain.TenantId;
@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * A person who can sign in. A user belongs to exactly one tenant (PO
+ * A person who can sign in, through an account at the identity provider. A user belongs to exactly one tenant (PO
  * decision 5), and the user created at registration is the tenant's owner.
  */
 public final class User extends AggregateRoot {
@@ -18,7 +18,7 @@ public final class User extends AggregateRoot {
   private final UserId id;
   private final TenantId tenantId;
   private final Email email;
-  private final PasswordHash passwordHash;
+  private final IdentitySubject subject;
   private final boolean owner;
   private final Instant createdAt;
 
@@ -26,15 +26,15 @@ public final class User extends AggregateRoot {
       UserId id,
       TenantId tenantId,
       Email email,
-      PasswordHash passwordHash,
+      IdentitySubject subject,
       boolean owner,
       Instant createdAt
   ) {
     this.id = Objects.requireNonNull(id, "User id cannot be null");
     this.tenantId = Objects.requireNonNull(tenantId, "Tenant id cannot be null");
     this.email = Objects.requireNonNull(email, "E-mail cannot be null");
-    this.passwordHash =
-        Objects.requireNonNull(passwordHash, "Password hash cannot be null");
+    this.subject =
+        Objects.requireNonNull(subject, "Identity subject cannot be null");
     this.owner = owner;
     this.createdAt =
         Objects.requireNonNull(createdAt, "Created at cannot be null");
@@ -44,10 +44,10 @@ public final class User extends AggregateRoot {
       UserId id,
       TenantId tenantId,
       Email email,
-      PasswordHash passwordHash,
+      IdentitySubject subject,
       Instant createdAt
   ) {
-    return new User(id, tenantId, email, passwordHash, true, createdAt);
+    return new User(id, tenantId, email, subject, true, createdAt);
   }
 
   /** Rebuilds a stored user. No rule runs: it was valid when saved. */
@@ -55,11 +55,11 @@ public final class User extends AggregateRoot {
       UserId id,
       TenantId tenantId,
       Email email,
-      PasswordHash passwordHash,
+      IdentitySubject subject,
       boolean owner,
       Instant createdAt
   ) {
-    return new User(id, tenantId, email, passwordHash, owner, createdAt);
+    return new User(id, tenantId, email, subject, owner, createdAt);
   }
 
   public UserId id() {
@@ -74,8 +74,8 @@ public final class User extends AggregateRoot {
     return email;
   }
 
-  public PasswordHash passwordHash() {
-    return passwordHash;
+  public IdentitySubject subject() {
+    return subject;
   }
 
   public boolean isOwner() {

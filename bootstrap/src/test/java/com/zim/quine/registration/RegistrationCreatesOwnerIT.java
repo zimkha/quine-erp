@@ -5,6 +5,8 @@ import com.zim.organization.application.handler.RegisterOrganizationHandler;
 import com.zim.quine.PostgresContainerSupport;
 import com.zim.quine.QuineApplication;
 import com.zim.shared.domain.BusinessRuleViolationException;
+import com.zim.testsupport.FakeIdentityProvider;
+import org.springframework.context.annotation.Import;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * No test-managed transaction, so what is asserted is what really committed.
  */
 @SpringBootTest(classes = QuineApplication.class)
+@Import(FakeIdentityProvider.Configuration.class)
 @AutoConfigureMockMvc
 class RegistrationCreatesOwnerIT {
 
@@ -54,6 +57,9 @@ class RegistrationCreatesOwnerIT {
 
   @Autowired
   JdbcTemplate jdbcTemplate;
+
+  @Autowired
+  FakeIdentityProvider identityProvider;
 
   @Autowired
   RegisterOrganizationHandler registerOrganizationHandler;
@@ -84,15 +90,14 @@ class RegistrationCreatesOwnerIT {
     )).isEqualTo(1);
 
     List<Map<String, Object>> users = jdbcTemplate.queryForList(
-        "SELECT email, owner, password_hash FROM identity.users "
+        "SELECT email, owner, identity_subject FROM identity.users "
             + "WHERE tenant_id = ?",
         tenantId
     );
     assertThat(users).singleElement().satisfies(user -> {
       assertThat(user.get("email")).isEqualTo(email.toLowerCase(Locale.ROOT));
       assertThat(user.get("owner")).isEqualTo(true);
-      String hash = (String) user.get("password_hash");
-      assertThat(hash).startsWith("$2").doesNotContain(PASSWORD);
+      assertThat((String) user.get("identity_subject")).isNotBlank();
     });
     assertThat(count(
         "SELECT count(*) FROM identity.store_memberships m "
@@ -184,6 +189,22 @@ class RegistrationCreatesOwnerIT {
     register(legalName, uniqueEmail(), "é".repeat(40))
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.code").value("INVALID_PASSWORD"));
+
+    assertNothingCreated(legalName, organizationsBefore, usersBefore, storesBefore);
+  }
+
+  @Test
+  void shouldAnswer503AndCreateNothingWhenTheIdentityProviderIsDown()
+      throws Exception {
+    String legalName = uniqueLegalName();
+    long organizationsBefore = count("SELECT count(*) FROM organization.organizations");
+    long usersBefore = count("SELECT count(*) FROM identity.users");
+    long storesBefore = count("SELECT count(*) FROM organization.stores");
+    identityProvider.failNextCreation();
+
+    register(legalName, uniqueEmail(), PASSWORD)
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.code").value("IDENTITY_PROVIDER_UNAVAILABLE"));
 
     assertNothingCreated(legalName, organizationsBefore, usersBefore, storesBefore);
   }

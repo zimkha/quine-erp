@@ -19,6 +19,8 @@ import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.TenantId;
 import com.zim.shared.store.StoreNotFoundException;
+import com.zim.testsupport.FakeIdentityProvider;
+import org.springframework.context.annotation.Import;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** T11a on the real wiring: the store check goes through organization. */
 @SpringBootTest(classes = QuineApplication.class)
+@Import(FakeIdentityProvider.Configuration.class)
 class AttachUserToStoreIT {
 
   @DynamicPropertySource

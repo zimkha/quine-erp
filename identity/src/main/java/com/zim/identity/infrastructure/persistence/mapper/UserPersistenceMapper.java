@@ -2,7 +2,7 @@ package com.zim.identity.infrastructure.persistence.mapper;
 
 import com.zim.identity.domain.model.User;
 import com.zim.identity.domain.valueobject.Email;
-import com.zim.identity.domain.valueobject.PasswordHash;
+import com.zim.identity.domain.valueobject.IdentitySubject;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.identity.infrastructure.persistence.entity.UserEntity;
 import com.zim.shared.domain.TenantId;
@@ -14,7 +14,7 @@ public class UserPersistenceMapper {
         user.id().value(),
         user.tenantId().value(),
         user.email().value(),
-        user.passwordHash().value(),
+        user.subject().value(),
         user.isOwner(),
         user.createdAt()
     );
@@ -25,7 +25,7 @@ public class UserPersistenceMapper {
         new UserId(entity.getId()),
         new TenantId(entity.getTenantId()),
         new Email(entity.getEmail()),
-        new PasswordHash(entity.getPasswordHash()),
+        new IdentitySubject(entity.getIdentitySubject()),
         entity.isOwner(),
         entity.getCreatedAt()
     );

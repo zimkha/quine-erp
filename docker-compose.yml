@@ -1,4 +1,4 @@
-# Local smoke environment: Postgres + the app with the "smoke" profile, which
+# Local smoke environment: Postgres, Keycloak + the app with the "smoke" profile, which
 # reads the tenant from the X-Smoke-Tenant header. Never use it in production.
 #
 # No credential is written here: export the variables first (or put them in a
@@ -22,6 +22,20 @@ services:
       timeout: 3s
       retries: 20
 
+  # Development only: the realm file enables password grants (quine-dev-cli).
+  keycloak:
+    build: ./docker/keycloak
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${QUINE_KEYCLOAK_ADMIN_USER:?QUINE_KEYCLOAK_ADMIN_USER must be set}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${QUINE_KEYCLOAK_ADMIN_PASSWORD:?QUINE_KEYCLOAK_ADMIN_PASSWORD must be set}
+      QUINE_KEYCLOAK_PROVISIONER_SECRET: ${QUINE_KEYCLOAK_PROVISIONER_SECRET:?QUINE_KEYCLOAK_PROVISIONER_SECRET must be set}
+      # The issuer seen by the browser; containers reach Keycloak as keycloak:8080.
+      KC_HOSTNAME: http://localhost:18081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports:
+      - "127.0.0.1:18081:8080"
+
   app:
     build:
       context: .
@@ -29,11 +43,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      keycloak:
+        condition: service_started
     environment:
       SPRING_PROFILES_ACTIVE: smoke
       QUINE_DB_URL: jdbc:postgresql://postgres:5432/quine
       QUINE_DB_USER: quine
       QUINE_DB_PASSWORD: ${QUINE_DB_PASSWORD:?QUINE_DB_PASSWORD must be set}
+      QUINE_KEYCLOAK_URL: http://keycloak:8080
+      QUINE_KEYCLOAK_PROVISIONER_SECRET: ${QUINE_KEYCLOAK_PROVISIONER_SECRET:?QUINE_KEYCLOAK_PROVISIONER_SECRET must be set}
     ports:
       - "127.0.0.1:18080:18080"
 

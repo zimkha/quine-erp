@@ -7,6 +7,7 @@ import com.zim.identity.application.port.StoreSnapshot;
 import com.zim.identity.domain.model.User;
 import com.zim.identity.domain.repository.UserRepository;
 import com.zim.identity.domain.valueobject.Email;
+import com.zim.identity.domain.valueobject.IdentitySubject;
 import com.zim.identity.domain.valueobject.StoreMembershipId;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.identity.testing.InMemoryMemberships;
@@ -135,6 +136,11 @@ class AttachUserToStoreHandlerTest {
     @Override
     public boolean existsById(TenantId tenantId, UserId userId) {
       return tenant.equals(tenantId) && user.equals(userId);
+    }
+
+    @Override
+    public Optional<User> findBySubject(IdentitySubject subject) {
+      throw new UnsupportedOperationException();
     }
 
     @Override

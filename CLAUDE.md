@@ -66,24 +66,35 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   ```bash
   # No credential is committed. Export them first (random, local only; or put them in a git-ignored .env):
   export QUINE_DB_PASSWORD=$(openssl rand -hex 16)
+  export QUINE_KEYCLOAK_ADMIN_USER=dev-admin
+  export QUINE_KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 16)
+  export QUINE_KEYCLOAK_PROVISIONER_SECRET=$(openssl rand -hex 16)
 
-  docker compose up -d --build   # Postgres + app with the smoke profile on 127.0.0.1:18080
-  # or, with Postgres on localhost:15432 (same QUINE_DB_PASSWORD):
+  docker compose up -d --build   # Postgres, Keycloak (127.0.0.1:18081) + app with the smoke profile on 127.0.0.1:18080
+  # or, with Postgres and Keycloak from compose (same variables, plus):
+  export QUINE_KEYCLOAK_URL=http://localhost:18081
   java -jar bootstrap/target/bootstrap-1.0-SNAPSHOT.jar --spring.profiles.active=smoke
   ```
 
-  `QUINE_DB_PASSWORD` has no default. Compose publishes
-  Postgres and the app on `127.0.0.1` only and stops with the name of any missing variable.
+  No variable above has a default, and the app refuses to start without `QUINE_KEYCLOAK_URL` and the
+  provisioner secret. Compose publishes on `127.0.0.1` only and stops with the name of any missing variable.
+  The dev realm (`docker/keycloak/quine-realm.dev.json`, password grants enabled) is **never imported outside
+  development**. Keycloak keeps its realm only in its container, while accounts are linked to database users by
+  `sub`: reset both together with `docker compose down -v` (also needed once for `identity` V3, which refuses a
+  database that already has users).
 
   The Postman collection in `docs/postman/` runs against it.
 - **`organization`** is the only fully implemented business module and is the reference to
   follow when building out the others (same package layout, same CQRS-ish handler pattern,
   same test layering).
-- **`identity`** is implemented as far as T7a/T7c: the `User` aggregate (e-mail, BCrypt password hash, one owner
+- **`identity`** is implemented as far as T7a/T7c: the `User` aggregate (e-mail, `identity_subject`, one owner
   per tenant), `CreateOwnerHandler` and its own `identity` schema. **Keycloak handles identity** (PO decision,
   reconfirmed 2026-11-29): the home-made login of T7b-1 was removed by T11-0, and T7b-2 is cancelled. Keycloak
-  authentication and the real providers come with T11 (`docs/tickets/store-isolation.md`); the
-  BCrypt hash goes away in T7c'. There is no Spring Security chain yet (only `spring-security-oauth2-jose`, never a
+  authentication and the real providers come with T11 (`docs/tickets/store-isolation.md`). Passwords live in
+  Keycloak only (T7c'): `CreateOwnerHandler` creates the account through the `IdentityProviderAccounts` port (deleted
+  again if the transaction does not commit) and stores its `sub`; `ResolveSubjectHandler` gives the user, tenant and
+  stores of a `sub`. A Keycloak failure is 503 `IDENTITY_PROVIDER_UNAVAILABLE`. Tests other than the Keycloak ITs use
+  an in-memory fake. There is no Spring Security chain yet (only `spring-security-oauth2-jose`, never a
   `spring-boot-starter-security*`). Registration creates the owner (T7c): `POST /api/organizations` takes `ownerEmail` and
   `ownerPassword`, and `OwnerRegistrar` (an `organization` port) is implemented in `bootstrap` over `CreateOwnerHandler`,
   in the registration transaction (all or nothing). See `docs/tickets/identity-T7.md`.

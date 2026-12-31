@@ -6,7 +6,8 @@ import com.zim.identity.domain.exception.InvalidValueException;
 import com.zim.identity.domain.model.User;
 import com.zim.identity.domain.repository.UserRepository;
 import com.zim.identity.domain.valueobject.Email;
-import com.zim.identity.domain.valueobject.PasswordHash;
+import com.zim.identity.domain.valueobject.IdentitySubject;
+import com.zim.identity.testing.RecordingAccounts;
 import com.zim.identity.domain.valueobject.StoreMembershipId;
 import com.zim.identity.testing.InMemoryMemberships;
 import com.zim.identity.domain.valueobject.UserId;
@@ -33,6 +34,7 @@ class CreateOwnerHandlerTest {
   private final InMemoryUsers users = new InMemoryUsers();
   private final InMemoryMemberships memberships = new InMemoryMemberships();
   private final StoreId headquarters = StoreId.generate();
+  private final RecordingAccounts accounts = new RecordingAccounts();
   private CreateOwnerHandler handler;
   private TenantId tenant;
 
@@ -41,7 +43,7 @@ class CreateOwnerHandlerTest {
     tenant = TenantId.generate();
     handler = new CreateOwnerHandler(
         users,
-        password -> new PasswordHash("hashed:" + password.reveal().length()),
+        accounts,
         () -> new UserId(UUID.randomUUID()),
         () -> NOW,
         memberships,
@@ -85,11 +87,30 @@ class CreateOwnerHandlerTest {
   }
 
   @Test
-  void shouldStoreAHashAndNeverThePassword() {
-    handler.handle(new CreateOwnerCommand(tenant, headquarters, "a@b.com", PASSWORD));
+  void shouldLinkTheOwnerToTheAccountCreatedForThem() {
+    handler.handle(
+        new CreateOwnerCommand(tenant, headquarters, "a@b.com", PASSWORD)
+    );
 
-    User saved = users.saved.get(0);
-    assertThat(saved.passwordHash().value()).doesNotContain(PASSWORD);
+    assertThat(users.saved.get(0).subject())
+        .isEqualTo(accounts.created.get(0));
+  }
+
+  /** Rules run first, so that no account is created only to be deleted. */
+  @Test
+  void shouldCreateNoAccountWhenARuleRefuses() {
+    handler.handle(
+        new CreateOwnerCommand(tenant, headquarters, "a@b.com", PASSWORD)
+    );
+
+    assertThatThrownBy(() -> handler.handle(new CreateOwnerCommand(
+        TenantId.generate(), headquarters, "a@b.com", PASSWORD
+    ))).isInstanceOf(BusinessRuleViolationException.class);
+    assertThatThrownBy(() -> handler.handle(new CreateOwnerCommand(
+        tenant, headquarters, "other@b.com", PASSWORD
+    ))).isInstanceOf(BusinessRuleViolationException.class);
+
+    assertThat(accounts.created).hasSize(1);
   }
 
   @Test
@@ -156,6 +177,12 @@ class CreateOwnerHandlerTest {
     @Override
     public boolean existsByEmail(Email email) {
       return saved.stream().anyMatch(user -> user.email().equals(email));
+    }
+
+    @Override
+    public Optional<User> findBySubject(IdentitySubject subject) {
+      return saved.stream()
+          .filter(user -> user.subject().equals(subject)).findFirst();
     }
 
     @Override

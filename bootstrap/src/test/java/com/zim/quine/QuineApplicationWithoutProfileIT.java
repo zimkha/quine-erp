@@ -4,6 +4,8 @@ import com.zim.quine.store.FailClosedStoreProvider;
 import com.zim.quine.tenant.FailClosedTenantProvider;
 import com.zim.shared.store.CurrentStoreProvider;
 import com.zim.shared.tenant.CurrentTenantProvider;
+import com.zim.testsupport.FakeIdentityProvider;
+import org.springframework.context.annotation.Import;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** With no profile the app must start, and the only provider fails closed. */
 @SpringBootTest(classes = QuineApplication.class)
+@Import(FakeIdentityProvider.Configuration.class)
 class QuineApplicationWithoutProfileIT {
 
   @DynamicPropertySource

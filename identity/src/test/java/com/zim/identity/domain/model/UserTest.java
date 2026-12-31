@@ -1,7 +1,7 @@
 package com.zim.identity.domain.model;
 
 import com.zim.identity.domain.valueobject.Email;
-import com.zim.identity.domain.valueobject.PasswordHash;
+import com.zim.identity.domain.valueobject.IdentitySubject;
 import com.zim.identity.domain.valueobject.UserId;
 import com.zim.shared.domain.TenantId;
 import org.junit.jupiter.api.Test;
@@ -21,7 +21,7 @@ class UserTest {
 
     User user = User.createOwner(
         UserId.generate(), tenant, new Email("a@b.com"),
-        new PasswordHash("$2a$hash"), NOW
+        new IdentitySubject("sub-1"), NOW
     );
 
     assertThat(user.isOwner()).isTrue();
@@ -34,7 +34,7 @@ class UserTest {
   void shouldRestoreAStoredUserWithoutChangingIt() {
     User user = User.restore(
         UserId.generate(), TenantId.generate(), new Email("a@b.com"),
-        new PasswordHash("$2a$hash"), false, NOW
+        new IdentitySubject("sub-1"), false, NOW
     );
 
     assertThat(user.isOwner()).isFalse();
@@ -44,7 +44,7 @@ class UserTest {
   void shouldRejectMissingParts() {
     assertThatThrownBy(() -> User.createOwner(
         UserId.generate(), null, new Email("a@b.com"),
-        new PasswordHash("$2a$hash"), NOW
+        new IdentitySubject("sub-1"), NOW
     )).isInstanceOf(NullPointerException.class);
   }
 }

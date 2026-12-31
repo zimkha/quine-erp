@@ -2,6 +2,7 @@ package com.zim.shared.web;
 
 import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.DomainException;
+import com.zim.shared.error.DependencyUnavailableException;
 import com.zim.shared.store.StoreNotFoundException;
 import com.zim.shared.store.StoreNotSelectedException;
 import com.zim.shared.tenant.TenantNotResolvedException;
@@ -104,6 +105,18 @@ public class GenericExceptionAdvice {
         .headers(response.getHeaders())
         .header(HttpHeaders.WWW_AUTHENTICATE, WWW_AUTHENTICATE_VALUE)
         .body(response.getBody());
+  }
+
+  /** A system we depend on is down: nothing was done, retry later. */
+  @ExceptionHandler(DependencyUnavailableException.class)
+  public ResponseEntity<ApiErrorResponse> handleDependencyUnavailable(
+      DependencyUnavailableException exception
+  ) {
+    return error(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        exception.code(),
+        exception.getMessage()
+    );
   }
 
   /** A store-scoped request that names no usable store. */

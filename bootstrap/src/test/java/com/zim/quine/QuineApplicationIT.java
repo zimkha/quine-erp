@@ -7,6 +7,8 @@ import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.TenantId;
 import com.zim.shared.tenant.CurrentTenantProvider;
+import com.zim.testsupport.FakeIdentityProvider;
+import org.springframework.context.annotation.Import;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * handler works through the real wiring.
  */
 @SpringBootTest(classes = QuineApplication.class)
+@Import(FakeIdentityProvider.Configuration.class)
 @ActiveProfiles("smoke")
 class QuineApplicationIT {
 
@@ -82,12 +85,12 @@ class QuineApplicationIT {
         new CreateOwnerCommand(tenant, StoreId.generate(), email, "S3cret-Passw0rd!")
     );
 
-    String storedHash = jdbcTemplate.queryForObject(
-        "SELECT password_hash FROM identity.users WHERE id = ?",
+    String subject = jdbcTemplate.queryForObject(
+        "SELECT identity_subject FROM identity.users WHERE id = ?",
         String.class,
         result.userId()
     );
-    assertThat(storedHash).startsWith("$2").doesNotContain("S3cret");
+    assertThat(subject).isNotBlank();
   }
 
   @Autowired
@@ -109,9 +112,10 @@ class QuineApplicationIT {
         .executeWithoutResult(status -> {
           jdbcTemplate.update(
               "INSERT INTO identity.users "
-                  + "(id, tenant_id, email, password_hash, owner, created_at) "
-                  + "VALUES (?, ?, ?, 'marker', false, now())",
-              markerId, UUID.randomUUID(), unique("marker")
+                  + "(id, tenant_id, email, identity_subject, owner, created_at) "
+                  + "VALUES (?, ?, ?, ?, false, now())",
+              markerId, UUID.randomUUID(), unique("marker"),
+              markerId.toString()
           );
           createOwnerHandler.handle(
               new CreateOwnerCommand(TenantId.generate(), StoreId.generate(), taken, PASSWORD)

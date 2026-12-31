@@ -11,8 +11,9 @@ import java.sql.Statement;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** V2 applies to a database that already holds users. */
+/** V2 applies to a database that already holds users; V3 refuses to. */
 class IdentityMigrationIT {
 
   @Test
@@ -31,7 +32,7 @@ class IdentityMigrationIT {
                 + "VALUES (gen_random_uuid(), gen_random_uuid(), "
                 + "'a@example.com', 'x', true, now())");
 
-        migrate(postgres, "latest");
+        migrate(postgres, "2");
 
         try (ResultSet result = statement.executeQuery(
             "SELECT (SELECT count(*) FROM identity.users), "
@@ -40,6 +41,13 @@ class IdentityMigrationIT {
           assertThat(result.getInt(1)).isEqualTo(1);
           assertThat(result.getInt(2)).isZero();
         }
+
+        // Those users have no account at the identity provider (T7c').
+        assertThatThrownBy(() -> migrate(postgres, "latest"))
+            .hasMessageContaining("identity_subject");
+
+        statement.executeUpdate("DELETE FROM identity.users");
+        migrate(postgres, "latest");
       }
     }
   }

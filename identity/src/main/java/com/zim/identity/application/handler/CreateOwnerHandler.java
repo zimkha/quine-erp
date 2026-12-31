@@ -2,7 +2,7 @@ package com.zim.identity.application.handler;
 
 import com.zim.identity.application.command.CreateOwnerCommand;
 import com.zim.identity.application.port.ClockProvider;
-import com.zim.identity.application.port.PasswordHasher;
+import com.zim.identity.application.port.IdentityProviderAccounts;
 import com.zim.identity.application.port.StoreMembershipIdGenerator;
 import com.zim.identity.application.port.UserIdGenerator;
 import com.zim.identity.application.result.CreateOwnerResult;
@@ -13,7 +13,7 @@ import com.zim.identity.domain.repository.UserRepository;
 import com.zim.identity.domain.rule.EmailMustBeUniqueRule;
 import com.zim.identity.domain.rule.TenantMustHaveSingleOwnerRule;
 import com.zim.identity.domain.valueobject.Email;
-import com.zim.identity.domain.valueobject.PasswordHash;
+import com.zim.identity.domain.valueobject.IdentitySubject;
 import com.zim.identity.domain.valueobject.PlainPassword;
 import com.zim.shared.domain.BusinessRule;
 import com.zim.shared.domain.BusinessRuleViolationException;
@@ -24,7 +24,7 @@ import java.util.Objects;
 /**
  * Creates the first user of a tenant and attaches them to the headquarters.
  * Meant to run inside the caller's transaction, so that if it fails nothing
- * else registered survives.
+ * else registered survives, including the account at the identity provider.
  *
  * <p>The headquarters is not looked up: the caller has just created it in the
  * same transaction.
@@ -32,7 +32,7 @@ import java.util.Objects;
 public class CreateOwnerHandler {
 
   private final UserRepository userRepository;
-  private final PasswordHasher passwordHasher;
+  private final IdentityProviderAccounts accounts;
   private final UserIdGenerator userIdGenerator;
   private final ClockProvider clockProvider;
   private final StoreMembershipRepository membershipRepository;
@@ -40,7 +40,7 @@ public class CreateOwnerHandler {
 
   public CreateOwnerHandler(
       UserRepository userRepository,
-      PasswordHasher passwordHasher,
+      IdentityProviderAccounts accounts,
       UserIdGenerator userIdGenerator,
       ClockProvider clockProvider,
       StoreMembershipRepository membershipRepository,
@@ -48,8 +48,8 @@ public class CreateOwnerHandler {
   ) {
     this.userRepository =
         Objects.requireNonNull(userRepository, "User repository cannot be null");
-    this.passwordHasher =
-        Objects.requireNonNull(passwordHasher, "Password hasher cannot be null");
+    this.accounts =
+        Objects.requireNonNull(accounts, "Identity accounts cannot be null");
     this.userIdGenerator = Objects.requireNonNull(
         userIdGenerator,
         "User id generator cannot be null"
@@ -77,17 +77,20 @@ public class CreateOwnerHandler {
         userRepository.existsOwnerByTenantId(command.tenantId())
     ));
 
-    PasswordHash passwordHash = passwordHasher.hash(password);
     Instant createdAt = Objects.requireNonNull(
         clockProvider.now(),
         "Current time cannot be null"
     );
 
+    // Last step that can be refused elsewhere: the account is removed by the
+    // port if this unit of work does not commit.
+    IdentitySubject subject = accounts.create(email, password);
+
     User owner = User.createOwner(
         userIdGenerator.generate(),
         command.tenantId(),
         email,
-        passwordHash,
+        subject,
         createdAt
     );
 
