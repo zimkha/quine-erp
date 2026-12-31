@@ -138,8 +138,9 @@
                                 <bannedDependencies>
                                     <excludes>
                                         <exclude>com.zim.quine:identity</exclude>
+                                        <exclude>com.zim.quine:catalog</exclude>
                                     </excludes>
-                                    <message>organization must not depend on identity</message>
+                                    <message>organization must not depend on identity or catalog</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>

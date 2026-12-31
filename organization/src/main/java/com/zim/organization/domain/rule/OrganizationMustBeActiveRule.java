@@ -6,14 +6,14 @@ import com.zim.shared.domain.BusinessRule;
 import java.util.Objects;
 
 /**
- * Creating or attaching users opens accounts on the platform, so the
- * organization must have been validated and still be open.
+ * Other modules work for a tenant (accounts, catalog) only once its
+ * organization has been validated and while it is still open.
  */
-public record OrganizationMustBeActiveToManageUsersRule(
+public record OrganizationMustBeActiveRule(
     OrganizationStatus currentStatus
 ) implements BusinessRule {
 
-  public OrganizationMustBeActiveToManageUsersRule {
+  public OrganizationMustBeActiveRule {
     Objects.requireNonNull(currentStatus, "Current status cannot be null");
   }
 
@@ -35,6 +35,6 @@ public record OrganizationMustBeActiveToManageUsersRule(
 
   @Override
   public String message() {
-    return "Users can only be managed while the organization is active";
+    return "The organization is not active";
   }
 }

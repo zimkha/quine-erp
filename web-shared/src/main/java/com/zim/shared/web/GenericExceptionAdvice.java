@@ -73,6 +73,17 @@ public class GenericExceptionAdvice {
     );
   }
 
+  @ExceptionHandler(InvalidQueryParameterException.class)
+  public ResponseEntity<ApiErrorResponse> handleInvalidQueryParameter(
+      InvalidQueryParameterException exception
+  ) {
+    return error(
+        HttpStatus.BAD_REQUEST,
+        "VALIDATION_FAILED",
+        exception.getMessage()
+    );
+  }
+
   /**
    * The body is missing, is not valid JSON or holds a value of the wrong
    * type. The parser's message is not returned, since it quotes the input.

@@ -364,6 +364,63 @@ class AuthenticationEndToEndIT {
   }
 
   @Test
+  void shouldKeepEachTenantsCatalogToItsOwnerAndManagers() throws Exception {
+    String emailA = email("catalog-a");
+    String emailB = email("catalog-b");
+    String a = register(emailA).get("organizationId").asString();
+    JsonNode orgB = register(emailB);
+    String b = orgB.get("organizationId").asString();
+    String ownerA = token("quine", "quine-dev-cli", emailA, PASSWORD);
+    String ownerB = token("quine", "quine-dev-cli", emailB, PASSWORD);
+    String admin = token("quine-platform", "quine-platform-dev-cli",
+        "admin@quine.local", ADMIN_PASSWORD);
+    String cement = "{\"sku\":\"ciment-50kg\",\"name\":\"Ciment 50 kg\",\"unit\":\"BAG\"}";
+
+    refused(409, "ORGANIZATION_PENDING_VALIDATION",
+        post("/api/products", ownerA, cement));
+    refused(409, "ORGANIZATION_PENDING_VALIDATION",
+        get("/api/products", ownerA));
+    ok(200, post("/api/platform/organizations/" + a + "/activation", admin, ""));
+    ok(200, post("/api/platform/organizations/" + b + "/activation", admin, ""));
+
+    JsonNode created = ok(201, post("/api/products", ownerA, cement));
+    String productPath = "/api/products/" + created.get("productId").asString();
+    assertThat(created.get("sku").asString()).isEqualTo("CIMENT-50KG");
+    refused(409, "PRODUCT_SKU_ALREADY_EXISTS",
+        post("/api/products", ownerA, cement));
+    assertThat(ok(200, get(productPath, ownerA))).isEqualTo(created);
+
+    // Another tenant: same SKU allowed, this product unknown.
+    ok(201, post("/api/products", ownerB, cement));
+    refused(404, "PRODUCT_NOT_FOUND", get(productPath, ownerB));
+    assertThat(ok(200, get("/api/products", ownerB)).get("totalElements").asInt())
+        .isEqualTo(1);
+
+    String hqA = ok(200, get("/api/organization", ownerA))
+        .get("headquartersId").asString();
+    String managerEmail = email("catalog-manager");
+    String staffEmail = email("catalog-staff");
+    ok(201, post("/api/users", ownerA, user(managerEmail, "MANAGER", hqA)));
+    ok(201, post("/api/users", ownerA, user(staffEmail, "STAFF", hqA)));
+    String manager = token("quine", "quine-dev-cli", managerEmail, PASSWORD);
+    String staff = token("quine", "quine-dev-cli", staffEmail, PASSWORD);
+    ok(200, get(productPath, manager));
+    ok(201, post("/api/products", manager,
+        "{\"sku\":\"FER-10\",\"name\":\"Fer\",\"unit\":\"METRE\"}"));
+    refused(403, "ACCESS_DENIED", get("/api/products", staff));
+    refused(403, "ACCESS_DENIED", get(productPath, staff));
+    refused(403, "ACCESS_DENIED", post("/api/products", staff, cement));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/products", admin));
+
+    ok(200, post("/api/platform/organizations/" + a + "/suspension", admin,
+        "{\"reason\":\"test\"}"));
+    refused(409, "ORGANIZATION_SUSPENDED", get(productPath, ownerA));
+    ok(200, post("/api/platform/organizations/" + a + "/reinstatement", admin, ""));
+    assertThat(ok(200, get("/api/products", ownerA)).get("totalElements").asInt())
+        .isEqualTo(2);
+  }
+
+  @Test
   void shouldRefuseEveryTokenThatIsNotOurs() throws Exception {
     String email = email("owner");
     register(email);

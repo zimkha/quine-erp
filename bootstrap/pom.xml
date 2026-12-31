@@ -32,6 +32,12 @@
 
         <dependency>
             <groupId>com.zim.quine</groupId>
+            <artifactId>catalog</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.zim.quine</groupId>
             <artifactId>web-shared</artifactId>
             <version>${project.version}</version>
         </dependency>

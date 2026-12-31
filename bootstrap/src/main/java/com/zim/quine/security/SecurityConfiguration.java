@@ -100,6 +100,10 @@ public class SecurityConfiguration {
             .hasAnyRole(OWNER, MANAGER)
             .requestMatchers(HttpMethod.PUT, "/api/organizations/*/headquarters")
             .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/*")
+            .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.POST, "/api/products")
+            .hasAnyRole(OWNER, MANAGER)
             // Closure, users, and anything not listed above.
             .anyRequest().hasRole(OWNER))
         .oauth2ResourceServer(server -> server

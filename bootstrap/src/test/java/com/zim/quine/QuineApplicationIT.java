@@ -71,6 +71,8 @@ class QuineApplicationIT {
         .contains("organizations", "stores", "flyway_schema_history");
     assertThat(tablesIn("identity"))
         .contains("users", "store_memberships", "flyway_schema_history");
+    assertThat(tablesIn("catalog"))
+        .contains("products", "flyway_schema_history");
   }
 
   @Test
