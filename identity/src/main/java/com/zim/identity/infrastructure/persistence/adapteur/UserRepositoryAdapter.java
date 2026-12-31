@@ -5,6 +5,7 @@ import com.zim.identity.domain.repository.UserRepository;
 import com.zim.identity.domain.rule.EmailMustBeUniqueRule;
 import com.zim.identity.domain.rule.TenantMustHaveSingleOwnerRule;
 import com.zim.identity.domain.valueobject.Email;
+import com.zim.identity.domain.valueobject.UserId;
 import com.zim.identity.infrastructure.persistence.mapper.UserPersistenceMapper;
 import com.zim.identity.infrastructure.persistence.repository.SpringDataUserRepository;
 import com.zim.shared.domain.BusinessRuleViolationException;
@@ -62,6 +63,11 @@ public final class UserRepositoryAdapter implements UserRepository {
   @Override
   public boolean existsByEmail(Email email) {
     return repository.existsByEmail(email.value());
+  }
+
+  @Override
+  public boolean existsById(TenantId tenantId, UserId userId) {
+    return repository.existsByTenantIdAndId(tenantId.value(), userId.value());
   }
 
   @Override

@@ -1,6 +1,6 @@
 package com.zim.organization.application.port;
 
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 
 @FunctionalInterface
 public interface StoreIdGenerator {

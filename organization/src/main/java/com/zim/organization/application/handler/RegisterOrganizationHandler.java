@@ -1,5 +1,6 @@
 package com.zim.organization.application.handler;
 
+import com.zim.shared.domain.StoreId;
 import com.zim.organization.application.command.RegisterOrganizationCommand;
 import com.zim.organization.application.exception.OrganizationAlreadyExistsException;
 import com.zim.organization.application.port.*;
@@ -95,11 +96,12 @@ public class RegisterOrganizationHandler {
     organizationRepository.save(organization);
 
     // Any failure propagates untouched so the whole registration rolls back.
-    ownerRegistrar.register(
+    ownerRegistrar.register(new OwnerRegistration(
         tenantId,
+        headquartersId,
         command.ownerEmail(),
         command.ownerPassword()
-    );
+    ));
 
     domainEventPublisher.publish(
         organization.pullDomainEvents()

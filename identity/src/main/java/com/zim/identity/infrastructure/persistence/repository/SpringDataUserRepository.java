@@ -21,6 +21,8 @@ public interface SpringDataUserRepository
   @Query("select count(e) > 0 from UserEntity e where lower(e.email) = :email")
   boolean existsByEmail(@Param("email") String email);
 
+  boolean existsByTenantIdAndId(UUID tenantId, UUID id);
+
   boolean existsByTenantIdAndOwnerTrue(UUID tenantId);
 
   @Query("select e from UserEntity e where lower(e.email) = :email")

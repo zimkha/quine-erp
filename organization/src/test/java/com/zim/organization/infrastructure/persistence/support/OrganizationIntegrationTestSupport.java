@@ -6,7 +6,7 @@ import com.zim.organization.domain.valueobject.LegalName;
 import com.zim.organization.domain.valueobject.OrganizationId;
 import com.zim.organization.domain.valueobject.OrganizationName;
 import com.zim.organization.domain.valueobject.StoreCode;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 import com.zim.organization.domain.valueobject.StoreName;
 import com.zim.shared.domain.TenantId;
 import com.zim.organization.infrastructure.persistence.adapteur.OrganizationRepositoryAdapter;

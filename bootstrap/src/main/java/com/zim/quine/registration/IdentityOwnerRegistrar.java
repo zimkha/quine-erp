@@ -3,7 +3,7 @@ package com.zim.quine.registration;
 import com.zim.identity.application.command.CreateOwnerCommand;
 import com.zim.identity.application.handler.CreateOwnerHandler;
 import com.zim.organization.application.port.OwnerRegistrar;
-import com.zim.shared.domain.TenantId;
+import com.zim.organization.application.port.OwnerRegistration;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
@@ -32,13 +32,12 @@ class IdentityOwnerRegistrar implements OwnerRegistrar {
   }
 
   @Override
-  public void register(
-      TenantId tenantId,
-      String ownerEmail,
-      String ownerPassword
-  ) {
-    createOwnerHandler.handle(
-        new CreateOwnerCommand(tenantId, ownerEmail, ownerPassword)
-    );
+  public void register(OwnerRegistration registration) {
+    createOwnerHandler.handle(new CreateOwnerCommand(
+        registration.tenantId(),
+        registration.headquartersId(),
+        registration.email(),
+        registration.password()
+    ));
   }
 }

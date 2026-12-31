@@ -1,7 +1,7 @@
 package com.zim.organization.domain.rule;
 
 import com.zim.organization.domain.model.Store;
-import com.zim.organization.domain.valueobject.StoreId;
+import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.BusinessRule;
 
 import java.util.List;

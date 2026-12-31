@@ -1,5 +1,6 @@
 package com.zim.identity.application.command;
 
+import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.TenantId;
 import org.junit.jupiter.api.Test;
 
@@ -10,7 +11,7 @@ class CreateOwnerCommandTest {
   @Test
   void shouldNeverPrintThePassword() {
     CreateOwnerCommand command = new CreateOwnerCommand(
-        TenantId.generate(), "a@b.com", "S3cret-Passw0rd!"
+        TenantId.generate(), StoreId.generate(), "a@b.com", "S3cret-Passw0rd!"
     );
 
     assertThat(command.toString()).doesNotContain("S3cret-Passw0rd!");

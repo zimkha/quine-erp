@@ -1,0 +1,160 @@
+package com.zim.identity.application.handler;
+
+import com.zim.identity.application.command.AttachUserToStoreCommand;
+import com.zim.identity.application.exception.UserNotFoundException;
+import com.zim.identity.application.port.StoreDirectory;
+import com.zim.identity.application.port.StoreSnapshot;
+import com.zim.identity.domain.model.User;
+import com.zim.identity.domain.repository.UserRepository;
+import com.zim.identity.domain.valueobject.Email;
+import com.zim.identity.domain.valueobject.StoreMembershipId;
+import com.zim.identity.domain.valueobject.UserId;
+import com.zim.identity.testing.InMemoryMemberships;
+import com.zim.shared.domain.BusinessRuleViolationException;
+import com.zim.shared.domain.StoreId;
+import com.zim.shared.domain.TenantId;
+import com.zim.shared.store.StoreNotFoundException;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class AttachUserToStoreHandlerTest {
+
+  private static final Instant NOW = Instant.parse("2026-12-30T10:00:00Z");
+
+  private final TenantId tenant = TenantId.generate();
+  private final UserId user = UserId.generate();
+  private final InMemoryMemberships memberships = new InMemoryMemberships();
+  private final Stores stores = new Stores();
+  private final AttachUserToStoreHandler handler = new AttachUserToStoreHandler(
+      new OneUser(tenant, user),
+      memberships,
+      stores,
+      () -> new StoreMembershipId(UUID.randomUUID()),
+      () -> NOW
+  );
+
+  @Test
+  void shouldAttachTheUserToSeveralStoresOfTheirTenant() {
+    StoreId first = stores.add(tenant, true);
+    StoreId second = stores.add(tenant, true);
+
+    attach(tenant, user, first);
+    attach(tenant, user, second);
+
+    assertThat(memberships.findAllByUser(tenant, user))
+        .extracting("storeId")
+        .containsExactly(first, second);
+  }
+
+  @Test
+  void shouldRefuseUnknownForeignAndInactiveStoresTheSameWay() {
+    StoreId foreign = stores.add(TenantId.generate(), true);
+    StoreId inactive = stores.add(tenant, false);
+
+    for (StoreId store : List.of(StoreId.generate(), foreign, inactive)) {
+      assertThatThrownBy(() -> attach(tenant, user, store))
+          .isInstanceOf(StoreNotFoundException.class)
+          .hasMessage("Store not found");
+    }
+    assertThat(memberships.saved).isEmpty();
+  }
+
+  @Test
+  void shouldRefuseAUserOfAnotherTenantOrUnknown() {
+    TenantId other = TenantId.generate();
+    StoreId otherStore = stores.add(other, true);
+
+    assertThatThrownBy(() -> attach(other, user, otherStore))
+        .isInstanceOf(UserNotFoundException.class);
+    assertThatThrownBy(() -> attach(other, UserId.generate(), otherStore))
+        .isInstanceOf(UserNotFoundException.class);
+    assertThat(memberships.saved).isEmpty();
+  }
+
+  @Test
+  void shouldRefuseToAttachTwice() {
+    StoreId store = stores.add(tenant, true);
+    attach(tenant, user, store);
+
+    assertThatThrownBy(() -> attach(tenant, user, store))
+        .isInstanceOf(BusinessRuleViolationException.class)
+        .extracting("code")
+        .isEqualTo("USER_ALREADY_ATTACHED_TO_STORE");
+    assertThat(memberships.saved).hasSize(1);
+  }
+
+  private void attach(TenantId tenantId, UserId userId, StoreId storeId) {
+    handler.handle(new AttachUserToStoreCommand(
+        tenantId, userId.value(), storeId.value()
+    ));
+  }
+
+  private static final class Stores implements StoreDirectory {
+
+    private final Map<StoreId, TenantId> tenants = new HashMap<>();
+    private final Map<StoreId, StoreSnapshot> snapshots = new HashMap<>();
+
+    StoreId add(TenantId tenantId, boolean active) {
+      StoreId id = StoreId.generate();
+      tenants.put(id, tenantId);
+      snapshots.put(id, new StoreSnapshot(id, "CODE", "Name", active));
+      return id;
+    }
+
+    @Override
+    public Optional<StoreSnapshot> find(TenantId tenantId, StoreId storeId) {
+      return Optional.ofNullable(snapshots.get(storeId))
+          .filter(store -> tenantId.equals(tenants.get(storeId)));
+    }
+
+    @Override
+    public List<StoreSnapshot> findAll(
+        TenantId tenantId,
+        Collection<StoreId> storeIds
+    ) {
+      return storeIds.stream()
+          .map(id -> find(tenantId, id).orElse(null))
+          .filter(Objects::nonNull)
+          .toList();
+    }
+  }
+
+  private record OneUser(TenantId tenant, UserId user) implements UserRepository {
+
+    @Override
+    public boolean existsById(TenantId tenantId, UserId userId) {
+      return tenant.equals(tenantId) && user.equals(userId);
+    }
+
+    @Override
+    public void save(User saved) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean existsByEmail(Email email) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean existsOwnerByTenantId(TenantId tenantId) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Optional<User> findByEmail(Email email) {
+      throw new UnsupportedOperationException();
+    }
+  }
+}

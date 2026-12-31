@@ -4,6 +4,7 @@ import com.zim.identity.application.command.CreateOwnerCommand;
 import com.zim.identity.application.handler.CreateOwnerHandler;
 import com.zim.identity.application.result.CreateOwnerResult;
 import com.zim.shared.domain.BusinessRuleViolationException;
+import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.TenantId;
 import com.zim.shared.tenant.CurrentTenantProvider;
 import org.junit.jupiter.api.Test;
@@ -69,7 +70,7 @@ class QuineApplicationIT {
     assertThat(tablesIn("organization"))
         .contains("organizations", "stores", "flyway_schema_history");
     assertThat(tablesIn("identity"))
-        .contains("users", "flyway_schema_history");
+        .contains("users", "store_memberships", "flyway_schema_history");
   }
 
   @Test
@@ -78,7 +79,7 @@ class QuineApplicationIT {
     String email = "owner-" + UUID.randomUUID() + "@example.com";
 
     CreateOwnerResult result = createOwnerHandler.handle(
-        new CreateOwnerCommand(tenant, email, "S3cret-Passw0rd!")
+        new CreateOwnerCommand(tenant, StoreId.generate(), email, "S3cret-Passw0rd!")
     );
 
     String storedHash = jdbcTemplate.queryForObject(
@@ -100,7 +101,7 @@ class QuineApplicationIT {
   void shouldRollBackTheCallersWritesWhenOwnerCreationFails() {
     String taken = unique("taken");
     createOwnerHandler.handle(
-        new CreateOwnerCommand(TenantId.generate(), taken, PASSWORD)
+        new CreateOwnerCommand(TenantId.generate(), StoreId.generate(), taken, PASSWORD)
     );
     UUID markerId = UUID.randomUUID();
 
@@ -113,7 +114,7 @@ class QuineApplicationIT {
               markerId, UUID.randomUUID(), unique("marker")
           );
           createOwnerHandler.handle(
-              new CreateOwnerCommand(TenantId.generate(), taken, PASSWORD)
+              new CreateOwnerCommand(TenantId.generate(), StoreId.generate(), taken, PASSWORD)
           );
         }))
         .isInstanceOf(BusinessRuleViolationException.class)
@@ -135,9 +136,9 @@ class QuineApplicationIT {
 
       List<Object> outcomes = runConcurrently(
           () -> createOwnerHandler.handle(
-              new CreateOwnerCommand(tenant, unique("a"), PASSWORD)),
+              new CreateOwnerCommand(tenant, StoreId.generate(), unique("a"), PASSWORD)),
           () -> createOwnerHandler.handle(
-              new CreateOwnerCommand(tenant, unique("b"), PASSWORD))
+              new CreateOwnerCommand(tenant, StoreId.generate(), unique("b"), PASSWORD))
       );
 
       assertThat(codesOfFailures(outcomes))
@@ -155,9 +156,9 @@ class QuineApplicationIT {
 
       List<Object> outcomes = runConcurrently(
           () -> createOwnerHandler.handle(
-              new CreateOwnerCommand(TenantId.generate(), email, PASSWORD)),
+              new CreateOwnerCommand(TenantId.generate(), StoreId.generate(), email, PASSWORD)),
           () -> createOwnerHandler.handle(
-              new CreateOwnerCommand(TenantId.generate(), email, PASSWORD))
+              new CreateOwnerCommand(TenantId.generate(), StoreId.generate(), email, PASSWORD))
       );
 
       assertThat(codesOfFailures(outcomes))

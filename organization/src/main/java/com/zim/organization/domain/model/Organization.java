@@ -1,5 +1,6 @@
 package com.zim.organization.domain.model;
 
+import com.zim.shared.domain.StoreId;
 import com.zim.organization.domain.event.*;
 import com.zim.organization.domain.rule.*;
 import com.zim.organization.domain.valueobject.*;

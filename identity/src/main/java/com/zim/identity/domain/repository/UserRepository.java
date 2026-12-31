@@ -2,6 +2,7 @@ package com.zim.identity.domain.repository;
 
 import com.zim.identity.domain.model.User;
 import com.zim.identity.domain.valueobject.Email;
+import com.zim.identity.domain.valueobject.UserId;
 import com.zim.shared.domain.TenantId;
 
 import java.util.Optional;
@@ -16,6 +17,9 @@ public interface UserRepository {
   void save(User user);
 
   boolean existsByEmail(Email email);
+
+  /** False for a user of another tenant, as for an unknown one. */
+  boolean existsById(TenantId tenantId, UserId userId);
 
   boolean existsOwnerByTenantId(TenantId tenantId);
 

@@ -47,7 +47,7 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
 `inventory`, `purchasing`, `sales`, `cash`, `notification`, `reporting`, `bootstrap`.
 
 - **`shared`** is the shared kernel: `AggregateRoot`, `DomainEvent`, `BusinessRule` (+
-  `BusinessRuleViolationException`), `DomainException`, `TenantId`. Every other module depends on it and
+  `BusinessRuleViolationException`), `DomainException`, `TenantId`, `StoreId`, `StoreNotFoundException`. Every other module depends on it and
   builds its own aggregates/rules on top of these base types.
 - **`web-shared`** (package `com.zim.shared.web`) is the shared web component: `ApiErrorResponse`,
   `FieldErrorMessages` (the pinned validation texts), the unscoped `GenericExceptionAdvice` and
@@ -82,11 +82,15 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
 - **`identity`** is implemented as far as T7a/T7c: the `User` aggregate (e-mail, BCrypt password hash, one owner
   per tenant), `CreateOwnerHandler` and its own `identity` schema. **Keycloak handles identity** (PO decision,
   reconfirmed 2026-11-29): the home-made login of T7b-1 was removed by T11-0, and T7b-2 is cancelled. Keycloak
-  authentication, store memberships and the real providers come with T11 (`docs/tickets/store-isolation.md`); the
+  authentication and the real providers come with T11 (`docs/tickets/store-isolation.md`); the
   BCrypt hash goes away in T7c'. There is no Spring Security chain yet (only `spring-security-oauth2-jose`, never a
   `spring-boot-starter-security*`). Registration creates the owner (T7c): `POST /api/organizations` takes `ownerEmail` and
   `ownerPassword`, and `OwnerRegistrar` (an `organization` port) is implemented in `bootstrap` over `CreateOwnerHandler`,
   in the registration transaction (all or nothing). See `docs/tickets/identity-T7.md`.
+  **Store memberships** (T11a): `StoreMembership` links a user to stores of their own tenant; registration attaches the
+  owner to the headquarters, and `AttachUserToStoreHandler` (no endpoint yet) attaches others to an active store.
+  `identity` sees stores only through its `StoreDirectory` port, implemented in `bootstrap` over `organization`'s
+  `FindTenantStoresHandler`. There is **no cross-schema foreign key** to `organization.stores` (T11-A2).
 - The other business modules (`customer`, `supplier`, `catalog`, `inventory`,
   `purchasing`, `sales`, `cash`, `notification`, `reporting`) are scaffolded (POM only, single
   placeholder `Main.java`) and not yet implemented.
