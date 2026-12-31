@@ -1,5 +1,8 @@
 package com.zim.identity.presentation.rest;
 
+import com.zim.identity.application.handler.ListUsersHandler;
+import com.zim.identity.presentation.rest.response.UserListResponse;
+import org.springframework.web.bind.annotation.GetMapping;
 import com.zim.identity.application.command.AttachUserToStoreCommand;
 import com.zim.identity.application.command.CreateUserCommand;
 import com.zim.identity.application.handler.AttachUserToStoreHandler;
@@ -32,14 +35,24 @@ public class UserController {
   private final CreateUserHandler createUser;
   private final AttachUserToStoreHandler attachUserToStore;
 
+  private final ListUsersHandler listUsers;
+
   public UserController(
       CurrentTenantProvider tenantProvider,
+      ListUsersHandler listUsers,
       CreateUserHandler createUser,
       AttachUserToStoreHandler attachUserToStore
   ) {
     this.tenantProvider = tenantProvider;
+    this.listUsers = listUsers;
     this.createUser = createUser;
     this.attachUserToStore = attachUserToStore;
+  }
+
+  @GetMapping
+  public UserListResponse list() {
+    return UserListResponse.from(
+        listUsers.handle(tenantProvider.currentTenant()));
   }
 
   @PostMapping
