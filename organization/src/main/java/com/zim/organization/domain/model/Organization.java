@@ -1,5 +1,8 @@
 package com.zim.organization.domain.model;
 
+import com.zim.organization.domain.event.StoreReactivated;
+import com.zim.organization.domain.rule.OrganizationMustBeActiveToReactivateStoreRule;
+import com.zim.organization.domain.rule.StoreMustBeInactiveToBeReactivatedRule;
 import com.zim.organization.domain.event.OrganizationRejected;
 import com.zim.organization.domain.rule.OrganizationMustBePendingToBeRejectedRule;
 import com.zim.shared.domain.StoreId;
@@ -445,6 +448,32 @@ public final class Organization  extends AggregateRoot {
             occurredAt
         )
     );
+  }
+
+  public void reactivateStore(
+      StoreId storeId,
+      UUID eventId,
+      Instant occurredAt
+  ) {
+    Objects.requireNonNull(storeId, "Store id cannot be null");
+    Objects.requireNonNull(eventId, "Event id cannot be null");
+    Objects.requireNonNull(occurredAt, "Occurred at cannot be null");
+
+    checkRule(new OrganizationMustAcceptTenantActionsRule(status));
+    checkRule(new OrganizationMustBeActiveToReactivateStoreRule(status));
+    checkRule(new StoreMustBelongToOrganizationRule(stores, storeId));
+
+    Store store = stores.stream()
+        .filter(candidate -> candidate.id().equals(storeId))
+        .findFirst()
+        .orElseThrow();
+
+    checkRule(new StoreMustBeInactiveToBeReactivatedRule(store));
+
+    store.activate();
+
+    registerEvent(
+        new StoreReactivated(eventId, id, tenantId, store.id(), occurredAt));
   }
 
   private void ensureNotClosed() {

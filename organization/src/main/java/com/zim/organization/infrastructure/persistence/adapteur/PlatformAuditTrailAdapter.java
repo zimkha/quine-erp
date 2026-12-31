@@ -25,6 +25,7 @@ public final class PlatformAuditTrailAdapter implements PlatformAuditTrail {
         entry.actorId(),
         entry.action().name(),
         entry.organizationId(),
+        entry.storeId(),
         entry.tenantId().value(),
         entry.reason() == null ? null : entry.reason().value()));
     // A constraint violation surfaces before any event is published.

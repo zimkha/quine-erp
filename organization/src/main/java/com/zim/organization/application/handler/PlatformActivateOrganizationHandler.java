@@ -40,7 +40,7 @@ public class PlatformActivateOrganizationHandler {
         new ActivateOrganizationCommand(tenantId, organizationId));
     auditTrail.append(new PlatformAuditEntry(
         result.activatedAt(), actorId, PlatformAuditEntry.Action.ACTIVATED,
-        organizationId, tenantId, null));
+        organizationId, null, tenantId, null));
     return result;
   }
 }

@@ -1,5 +1,8 @@
 package com.zim.organization.presentation.rest;
 
+import com.zim.organization.application.handler.GetPlatformOrganizationHandler;
+import com.zim.organization.application.handler.PlatformDeactivateStoreHandler;
+import com.zim.organization.application.handler.PlatformReactivateStoreHandler;
 import com.zim.organization.application.handler.ListPlatformOrganizationsHandler;
 import com.zim.organization.application.handler.PlatformActivateOrganizationHandler;
 import com.zim.organization.application.handler.PlatformRejectOrganizationHandler;
@@ -39,6 +42,9 @@ class PlatformOrganizationControllerTest {
   void setUp() {
     mockMvc = MockMvcBuilders
         .standaloneSetup(new PlatformOrganizationController(
+            mock(GetPlatformOrganizationHandler.class),
+            mock(PlatformDeactivateStoreHandler.class),
+            mock(PlatformReactivateStoreHandler.class),
             list,
             mock(PlatformActivateOrganizationHandler.class),
             suspend,
@@ -58,6 +64,14 @@ class PlatformOrganizationControllerTest {
     String[] pair = parameter.split("=");
 
     mockMvc.perform(get("/api/platform/organizations").param(pair[0], pair[1]))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    verifyNoInteractions(list);
+  }
+
+  @Test
+  void shouldRefuseAnUnreadableSearch() throws Exception {
+    mockMvc.perform(get("/api/platform/organizations").param("q", "a" + (char) 0))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     verifyNoInteractions(list);

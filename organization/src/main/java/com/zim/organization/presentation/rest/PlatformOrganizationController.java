@@ -1,5 +1,11 @@
 package com.zim.organization.presentation.rest;
 
+import com.zim.organization.application.handler.GetPlatformOrganizationHandler;
+import com.zim.organization.application.handler.PlatformDeactivateStoreHandler;
+import com.zim.organization.application.handler.PlatformReactivateStoreHandler;
+import com.zim.organization.application.result.PlatformOrganizationDetail;
+import com.zim.organization.presentation.rest.response.PlatformStoreDeactivationResponse;
+import com.zim.organization.presentation.rest.response.PlatformStoreReactivationResponse;
 import com.zim.organization.application.handler.PlatformSuspendOrganizationHandler;
 import com.zim.organization.application.handler.PlatformReinstateOrganizationHandler;
 import com.zim.organization.application.handler.PlatformRejectOrganizationHandler;
@@ -39,6 +45,7 @@ import java.util.UUID;
 public class PlatformOrganizationController {
 
   private static final int MAX_SIZE = 100;
+  private static final int MAX_QUERY = 160;
   private static final int MAX_PAGE = 1_000_000;
 
   private final ListPlatformOrganizationsHandler list;
@@ -49,7 +56,14 @@ public class PlatformOrganizationController {
   private final PlatformRejectOrganizationHandler reject;
   private final CurrentPlatformAdminProvider currentAdmin;
 
+  private final GetPlatformOrganizationHandler detail;
+  private final PlatformDeactivateStoreHandler deactivateStore;
+  private final PlatformReactivateStoreHandler reactivateStore;
+
   public PlatformOrganizationController(
+      GetPlatformOrganizationHandler detail,
+      PlatformDeactivateStoreHandler deactivateStore,
+      PlatformReactivateStoreHandler reactivateStore,
       ListPlatformOrganizationsHandler listHandler,
       PlatformActivateOrganizationHandler activate,
       PlatformSuspendOrganizationHandler suspend,
@@ -57,6 +71,9 @@ public class PlatformOrganizationController {
       PlatformRejectOrganizationHandler reject,
       CurrentPlatformAdminProvider currentAdmin
   ) {
+    this.detail = Objects.requireNonNull(detail);
+    this.deactivateStore = Objects.requireNonNull(deactivateStore);
+    this.reactivateStore = Objects.requireNonNull(reactivateStore);
     this.suspend = Objects.requireNonNull(suspend);
     this.reinstate = Objects.requireNonNull(reinstate);
     this.reject = Objects.requireNonNull(reject);
@@ -68,6 +85,7 @@ public class PlatformOrganizationController {
   @GetMapping
   public PlatformOrganizationListResponse list(
       @RequestParam(name = "status", required = false) String status,
+      @RequestParam(name = "q", required = false) String q,
       @RequestParam(name = "page", defaultValue = "0") String page,
       @RequestParam(name = "size", defaultValue = "20") String size
   ) {
@@ -75,11 +93,47 @@ public class PlatformOrganizationController {
         .noneMatch(value -> value.name().equals(status))) {
       throw new InvalidQueryParameterException("status: unknown value");
     }
+    String query = q == null || q.isBlank() ? null : q.strip();
+    if (query != null && query.chars().anyMatch(Character::isISOControl)) {
+      throw new InvalidQueryParameterException("q: must be readable text");
+    }
+    if (query != null && query.length() > MAX_QUERY) {
+      throw new InvalidQueryParameterException(
+          "q: must be at most " + MAX_QUERY + " characters");
+    }
     return PlatformOrganizationListResponse.from(list.handle(
         status,
+        query,
         integer("page", page, 0, MAX_PAGE),
         integer("size", size, 1, MAX_SIZE)
     ));
+  }
+
+  @GetMapping("/{id}")
+  public PlatformOrganizationDetail get(@PathVariable("id") UUID id) {
+    return detail.handle(id);
+  }
+
+  @PostMapping("/{id}/stores/{storeId}/deactivation")
+  public PlatformStoreDeactivationResponse deactivateStore(
+      @PathVariable("id") UUID id,
+      @PathVariable("storeId") UUID storeId
+  ) {
+    PlatformActionResult result = deactivateStore.handle(
+        id, storeId, currentAdmin.currentAdminId());
+    return new PlatformStoreDeactivationResponse(
+        result.organizationId(), storeId, false, result.occurredAt());
+  }
+
+  @PostMapping("/{id}/stores/{storeId}/reactivation")
+  public PlatformStoreReactivationResponse reactivateStore(
+      @PathVariable("id") UUID id,
+      @PathVariable("storeId") UUID storeId
+  ) {
+    PlatformActionResult result = reactivateStore.handle(
+        id, storeId, currentAdmin.currentAdminId());
+    return new PlatformStoreReactivationResponse(
+        result.organizationId(), storeId, true, result.occurredAt());
   }
 
   @PostMapping("/{id}/activation")
