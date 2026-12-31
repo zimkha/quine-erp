@@ -9,6 +9,10 @@
   "bruteForceProtected": true,
   "passwordPolicy": "length(12)",
   "accessTokenLifespan": 1800,
+  "loginTheme": "quine",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["fr", "en"],
+  "defaultLocale": "fr",
   "clients": [
     {
       "clientId": "quine-web",

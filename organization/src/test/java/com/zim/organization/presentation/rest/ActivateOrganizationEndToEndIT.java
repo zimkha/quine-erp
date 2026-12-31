@@ -50,6 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({
     OrganizationConfiguration.class,
     TenantOrganizationController.class,
+    TenantActivationController.class,
     ApiExceptionHandler.class,
     WebSharedConfiguration.class,
     SettableTenantProvider.ProviderConfiguration.class,

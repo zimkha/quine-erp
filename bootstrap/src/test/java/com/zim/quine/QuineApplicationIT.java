@@ -6,14 +6,12 @@ import com.zim.identity.application.result.CreateOwnerResult;
 import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.StoreId;
 import com.zim.shared.domain.TenantId;
-import com.zim.shared.tenant.CurrentTenantProvider;
 import com.zim.testsupport.FakeIdentityProvider;
 import org.springframework.context.annotation.Import;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -38,7 +36,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @SpringBootTest(classes = QuineApplication.class)
 @Import(FakeIdentityProvider.Configuration.class)
-@ActiveProfiles("smoke")
 class QuineApplicationIT {
 
   @DynamicPropertySource
@@ -112,8 +109,8 @@ class QuineApplicationIT {
         .executeWithoutResult(status -> {
           jdbcTemplate.update(
               "INSERT INTO identity.users "
-                  + "(id, tenant_id, email, identity_subject, owner, created_at) "
-                  + "VALUES (?, ?, ?, ?, false, now())",
+                  + "(id, tenant_id, email, identity_subject, role, created_at) "
+                  + "VALUES (?, ?, ?, ?, 'STAFF', now())",
               markerId, UUID.randomUUID(), unique("marker"),
               markerId.toString()
           );
@@ -222,14 +219,5 @@ class QuineApplicationIT {
         String.class,
         schema
     );
-  }
-
-  @Autowired
-  CurrentTenantProvider tenantProvider;
-
-  @Test
-  void shouldUseTheSmokeProviderUnderTheSmokeProfile() {
-    assertThat(tenantProvider.getClass().getSimpleName())
-        .isEqualTo("SmokeTenantProvider");
   }
 }

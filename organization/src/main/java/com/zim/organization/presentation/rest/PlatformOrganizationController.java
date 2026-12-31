@@ -1,0 +1,82 @@
+package com.zim.organization.presentation.rest;
+
+import com.zim.organization.application.handler.ListPlatformOrganizationsHandler;
+import com.zim.organization.application.handler.PlatformActivateOrganizationHandler;
+import com.zim.organization.application.result.ActivateOrganizationResult;
+import com.zim.organization.application.result.PlatformOrganizationPage;
+import com.zim.organization.domain.model.OrganizationStatus;
+import com.zim.organization.presentation.rest.exception.InvalidQueryParameterException;
+import com.zim.organization.presentation.rest.response.ActivateOrganizationResponse;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Platform administrators only (security chain of {@code /api/platform/**}).
+ * No tenant here: it sees every one.
+ */
+@RestController
+@RequestMapping("/api/platform/organizations")
+public class PlatformOrganizationController {
+
+  private static final int MAX_SIZE = 100;
+  private static final int MAX_PAGE = 1_000_000;
+
+  private final ListPlatformOrganizationsHandler list;
+  private final PlatformActivateOrganizationHandler activate;
+
+  public PlatformOrganizationController(
+      ListPlatformOrganizationsHandler listHandler,
+      PlatformActivateOrganizationHandler activate
+  ) {
+    this.list = Objects.requireNonNull(listHandler);
+    this.activate = Objects.requireNonNull(activate);
+  }
+
+  @GetMapping
+  public PlatformOrganizationPage list(
+      @RequestParam(name = "status", required = false) String status,
+      @RequestParam(name = "page", defaultValue = "0") String page,
+      @RequestParam(name = "size", defaultValue = "20") String size
+  ) {
+    if (status != null && Arrays.stream(OrganizationStatus.values())
+        .noneMatch(value -> value.name().equals(status))) {
+      throw new InvalidQueryParameterException("status: unknown value");
+    }
+    return list.handle(
+        status,
+        integer("page", page, 0, MAX_PAGE),
+        integer("size", size, 1, MAX_SIZE)
+    );
+  }
+
+  @PostMapping("/{id}/activation")
+  public ActivateOrganizationResponse activate(@PathVariable("id") UUID id) {
+    ActivateOrganizationResult result = activate.handle(id);
+    return new ActivateOrganizationResponse(
+        result.organizationId(),
+        result.status(),
+        result.activatedAt()
+    );
+  }
+
+  private static int integer(String name, String value, int min, int max) {
+    try {
+      int number = Integer.parseInt(value);
+      if (number >= min && number <= max) {
+        return number;
+      }
+    } catch (NumberFormatException ignored) {
+      // Same answer as out of range.
+    }
+    throw new InvalidQueryParameterException(
+        name + ": must be between " + min + " and " + max);
+  }
+}

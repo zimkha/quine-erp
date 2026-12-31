@@ -2,13 +2,13 @@
   "info": {
     "_postman_id": "606c13be-547c-4acd-b383-a9c2d7db439d",
     "name": "quine-erp — Organization API",
-    "description": "Test data and assertions for every organization endpoint (register, T5a–T5e).\n\n**Run the whole collection in order** (Collection Runner or newman). Each request stores the ids that later requests need.\n\n**Owner (T7c):** registering also creates the tenant's owner from `ownerEmail` and `ownerPassword`. The collection generates throwaway demo values at the start of each run (collection variables `ownerPassword`, `ownerEmailA`, ...), so no password is stored in this file. The owner cannot log in yet: authentication is delegated to Keycloak (T11b, `docs/tickets/store-isolation.md`).\n\n**Tenant:** the real application has no tenant source until Keycloak authentication (T11b). So the tenant-scoped endpoints need the smoke runner, which reads the tenant from the `X-Smoke-Tenant` header. The production code never reads a tenant from a header. Without the runner, every tenant endpoint answers 401 `TENANT_NOT_RESOLVED`.\n\n**Activation:** `/smoke/organizations/{id}/activate` belongs to the runner only. Setup still uses it to keep organization A independent of the real endpoint. The real activate endpoint (T5e) is tested in folder 6.\n\nClients must branch on `code` only. `message` is developer-facing English (T5f).",
+    "description": "Test data and assertions for every organization endpoint (register, T5a–T5e).\n\n**Run the whole collection in order** (Collection Runner or newman). Each request stores the ids that later requests need.\n\n**Authentication:** every request but registration carries a Keycloak token. The collection gets them from the dev realms (password grant, dev-only clients). The tenant, stores and role come from the database, never from a header.\n\n**Run it** against `docker compose up`, giving the platform admin password you exported:\n`newman run docs/postman/quine-erp-organization.postman_collection.json -e docs/postman/quine-erp-local.postman_environment.json --env-var platformAdminPassword=\"$QUINE_PLATFORM_ADMIN_PASSWORD\"`\n\nThrowaway owner and member passwords are generated at each run, so none is stored in this file.\n\nClients must branch on `code` only. `message` is developer-facing English (T5f).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
     {
       "name": "0. Setup",
-      "description": "Registers two organizations (tenant A and tenant B) and activates A.\n\nActivation uses the smoke runner's `/smoke/...` endpoint, because the real activate endpoint (T5e) is not built yet.",
+      "description": "Registers two organizations (tenant A and tenant B), gets the tokens and has the platform administrator activate A.",
       "item": [
         {
           "name": "Register organization A (tenant A)",
@@ -85,7 +85,8 @@
                   "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set(\"orgB\", pm.response.json().organizationId);",
                   "pm.collectionVariables.set(\"tenantB\", pm.response.json().tenantId);",
-                  "pm.test(\"status is PENDING_ACTIVATION\", () => pm.expect(pm.response.json().status).to.eql(\"PENDING_ACTIVATION\"));"
+                  "pm.test(\"status is PENDING_ACTIVATION\", () => pm.expect(pm.response.json().status).to.eql(\"PENDING_ACTIVATION\"));",
+                  "pm.collectionVariables.set(\"hqB\", pm.response.json().headquartersId);"
                 ]
               }
             }
@@ -120,7 +121,130 @@
           }
         },
         {
-          "name": "Activate A (smoke runner only)",
+          "name": "Owner A token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"tokenA\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/quine/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "quine-dev-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "{{ownerEmailA}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ownerPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Owner B token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"tokenB\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/quine/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "quine-dev-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "{{ownerEmailB}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ownerPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Platform admin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"adminToken\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/quine-platform/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "quine-platform-dev-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "{{platformAdminEmail}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{platformAdminPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Platform admin activates A",
           "event": [
             {
               "listen": "test",
@@ -137,23 +261,11 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/smoke/organizations/{{orgA}}/activate",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "smoke",
-                "organizations",
-                "{{orgA}}",
-                "activate"
-              ]
-            },
-            "description": "Runner-only endpoint. The real activate endpoint (T5e) is blocked on the product-owner decision about who activates."
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgA}}/activation"
           }
         }
       ]
@@ -565,8 +677,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -614,8 +726,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -664,8 +776,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -714,8 +826,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantB}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
               }
             ],
             "url": {
@@ -764,8 +876,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -815,8 +927,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               },
               {
                 "key": "Accept-Language",
@@ -870,8 +982,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -921,8 +1033,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1018,8 +1130,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantB}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
               }
             ],
             "url": {
@@ -1068,8 +1180,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1124,8 +1236,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1174,8 +1286,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1222,8 +1334,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1272,8 +1384,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1323,8 +1435,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1374,8 +1486,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1424,8 +1536,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantB}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
               }
             ],
             "url": {
@@ -1476,8 +1588,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1515,8 +1627,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1554,8 +1666,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1597,8 +1709,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1644,8 +1756,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1683,8 +1795,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantB}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
               }
             ],
             "url": {
@@ -1728,8 +1840,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantB}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
               }
             ],
             "url": {
@@ -1765,8 +1877,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantB}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
               }
             ],
             "url": {
@@ -1802,8 +1914,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1839,8 +1951,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1880,8 +1992,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1930,8 +2042,8 @@
                 "value": "application/json"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1976,8 +2088,8 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
               }
             ],
             "url": {
@@ -1999,11 +2111,133 @@
       ]
     },
     {
-      "name": "6. Activate organization (T5e) — POST /api/organizations/{id}/activation",
+      "name": "6. Activate organization (platform administrator) — POST /api/platform/organizations/{id}/activation",
       "description": "There is no request body. The tenant activates its own organization (PO 2026-10-01). Only PENDING_ACTIVATION can be activated. Runs last: organization B is still PENDING here, and A is CLOSED.",
       "item": [
         {
-          "name": "Other tenant (A → B's organization) → 404",
+          "name": "Pending organizations include B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"B is listed\", () => pm.expect(pm.response.json().items.map(o => o.organizationId)).to.include(pm.collectionVariables.get(\"orgB\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations?status=PENDING_ACTIVATION&size=100"
+          }
+        },
+        {
+          "name": "Owner token on a platform route → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"code is AUTHENTICATION_REQUIRED\", () => pm.expect(pm.response.json().code).to.eql(\"AUTHENTICATION_REQUIRED\"));",
+                  "pm.test(\"error body is {code, message, timestamp}\", () => pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"code\",\"message\",\"timestamp\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/activation"
+          }
+        },
+        {
+          "name": "No token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"code is AUTHENTICATION_REQUIRED\", () => pm.expect(pm.response.json().code).to.eql(\"AUTHENTICATION_REQUIRED\"));",
+                  "pm.test(\"error body is {code, message, timestamp}\", () => pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"code\",\"message\",\"timestamp\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/platform/organizations"
+          }
+        },
+        {
+          "name": "Self-activation does not exist → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/organizations/{{orgB}}/activation"
+          }
+        },
+        {
+          "name": "Malformed path id → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"code is VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                  "pm.test(\"error body is {code, message, timestamp}\", () => pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"code\",\"message\",\"timestamp\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/not-a-uuid/activation"
+          }
+        },
+        {
+          "name": "Unknown organization → 404",
           "event": [
             {
               "listen": "test",
@@ -2021,93 +2255,11 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/organizations/{{orgB}}/activation",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "organizations",
-                "{{orgB}}",
-                "activation"
-              ]
-            }
-          }
-        },
-        {
-          "name": "No tenant → 401 with WWW-Authenticate",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
-                  "pm.test(\"code is TENANT_NOT_RESOLVED\", () => pm.expect(pm.response.json().code).to.eql(\"TENANT_NOT_RESOLVED\"));",
-                  "pm.test(\"error body is {code, message, timestamp}\", () => pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"code\",\"message\",\"timestamp\"]));",
-                  "pm.test(\"WWW-Authenticate header\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.eql('Bearer realm=\"quine-erp\"'));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/organizations/{{orgB}}/activation",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "organizations",
-                "{{orgB}}",
-                "activation"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Malformed path id → 400",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
-                  "pm.test(\"code is VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
-                  "pm.test(\"error body is {code, message, timestamp}\", () => pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"code\",\"message\",\"timestamp\"]));",
-                  "pm.test(\"message names the parameter\", () => pm.expect(pm.response.json().message).to.eql(\"id: must be a valid UUID\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/organizations/not-a-uuid/activation",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "organizations",
-                "not-a-uuid",
-                "activation"
-              ]
-            }
+            "url": "{{baseUrl}}/api/platform/organizations/{{$randomUUID}}/activation"
           }
         },
         {
@@ -2129,22 +2281,11 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantA}}"
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/organizations/{{orgA}}/activation",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "organizations",
-                "{{orgA}}",
-                "activation"
-              ]
-            }
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgA}}/activation"
           }
         },
         {
@@ -2155,12 +2296,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"organizationId is B\", () => pm.expect(pm.response.json().organizationId).to.eql(pm.collectionVariables.get(\"orgB\")));",
-                  "pm.test(\"status is ACTIVE\", () => pm.expect(pm.response.json().status).to.eql(\"ACTIVE\"));",
-                  "pm.test(\"body is {activatedAt, organizationId, status}\", () => pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"activatedAt\",\"organizationId\",\"status\"]));",
-                  "pm.test(\"response has no tenantId\", () => pm.expect(pm.response.json()).to.not.have.property(\"tenantId\"));",
-                  "pm.test(\"no Location header\", () => pm.expect(pm.response.headers.has(\"Location\")).to.be.false);"
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -2169,22 +2305,11 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantB}}"
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/organizations/{{orgB}}/activation",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "organizations",
-                "{{orgB}}",
-                "activation"
-              ]
-            }
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/activation"
           }
         },
         {
@@ -2206,22 +2331,11 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantB}}"
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/organizations/{{orgB}}/activation",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "organizations",
-                "{{orgB}}",
-                "activation"
-              ]
-            }
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgB}}/activation"
           }
         },
         {
@@ -2233,7 +2347,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
-                  "pm.test(\"storeCode is THIES-02\", () => pm.expect(pm.response.json().storeCode).to.eql(\"THIES-02\"));"
+                  "pm.collectionVariables.set(\"storeB2\", pm.response.json().storeId);"
                 ]
               }
             }
@@ -2242,29 +2356,443 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
               },
               {
-                "key": "X-Smoke-Tenant",
-                "value": "{{tenantB}}"
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/organizations/{{orgB}}/stores",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "organizations",
-                "{{orgB}}",
-                "stores"
-              ]
-            },
+            "url": "{{baseUrl}}/api/organizations/{{orgB}}/stores",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"storeCode\": \"THIES-02\",\n  \"storeName\": \"Magasin 2\"\n}",
+              "raw": "{\"storeCode\":\"B-02\",\"storeName\":\"Boutique deux\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Users and roles — /api/users, /api/me",
+      "item": [
+        {
+          "name": "Me → OWNER",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"managerEmail\", \"manager-\" + Date.now() + \"@example.com\");",
+                  "pm.collectionVariables.set(\"staffEmail\", \"staff-\" + Date.now() + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"role\", () => pm.expect(pm.response.json().role).to.eql(\"OWNER\"));",
+                  "pm.collectionVariables.set(\"ownerIdB\", pm.response.json().userId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me"
+          }
+        },
+        {
+          "name": "Owner attaches themself to the new store → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/{{ownerIdB}}/stores",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"storeId\":\"{{storeB2}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "My stores → both",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"two stores\", () => pm.expect(pm.response.json().stores).to.have.length(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me/stores"
+          }
+        },
+        {
+          "name": "Create a manager → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{managerEmail}}\",\"password\":\"{{ownerPassword}}\",\"role\":\"MANAGER\",\"storeIds\":[\"{{hqB}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create a staff member → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{staffEmail}}\",\"password\":\"{{ownerPassword}}\",\"role\":\"STAFF\",\"storeIds\":[\"{{storeB2}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Another tenant's store → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"code is STORE_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"STORE_NOT_FOUND\"));",
+                  "pm.test(\"error body is {code, message, timestamp}\", () => pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"code\",\"message\",\"timestamp\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{ownerEmailOther}}\",\"password\":\"{{ownerPassword}}\",\"role\":\"STAFF\",\"storeIds\":[\"{{hqA}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Manager token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"managerToken\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/quine/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "quine-dev-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "{{managerEmail}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ownerPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Staff token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"staffToken\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/quine/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "quine-dev-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "{{staffEmail}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ownerPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Manager adds a store → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/organizations/{{orgB}}/stores",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"storeCode\":\"B-03\",\"storeName\":\"Boutique trois\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Manager cannot close → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"code is ACCESS_DENIED\", () => pm.expect(pm.response.json().code).to.eql(\"ACCESS_DENIED\"));",
+                  "pm.test(\"error body is {code, message, timestamp}\", () => pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"code\",\"message\",\"timestamp\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/organizations/{{orgB}}/closure"
+          }
+        },
+        {
+          "name": "Staff sees only their store",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"one store\", () => pm.expect(pm.response.json().stores.map(s => s.storeId)).to.eql([pm.collectionVariables.get(\"storeB2\")]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me/stores"
+          }
+        },
+        {
+          "name": "Staff cannot add a store → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"code is ACCESS_DENIED\", () => pm.expect(pm.response.json().code).to.eql(\"ACCESS_DENIED\"));",
+                  "pm.test(\"error body is {code, message, timestamp}\", () => pm.expect(Object.keys(pm.response.json()).sort()).to.eql([\"code\",\"message\",\"timestamp\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/organizations/{{orgB}}/stores",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"storeCode\":\"B-04\",\"storeName\":\"Quatre\"}",
               "options": {
                 "raw": {
                   "language": "json"

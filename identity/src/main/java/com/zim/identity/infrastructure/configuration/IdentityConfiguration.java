@@ -1,5 +1,12 @@
 package com.zim.identity.infrastructure.configuration;
 
+import com.zim.identity.application.port.TenantActivity;
+import com.zim.identity.application.handler.CreatePlatformAdminHandler;
+import com.zim.identity.application.handler.CreateUserHandler;
+import com.zim.identity.application.handler.ListMyStoresHandler;
+import com.zim.identity.domain.repository.PlatformAdminRepository;
+import com.zim.identity.infrastructure.persistence.adapteur.PlatformAdminRepositoryAdapter;
+import com.zim.identity.infrastructure.persistence.repository.SpringDataPlatformAdminRepository;
 import com.zim.identity.application.handler.AttachUserToStoreHandler;
 import com.zim.identity.application.handler.CreateOwnerHandler;
 import com.zim.identity.application.handler.ResolveSubjectHandler;
@@ -121,6 +128,7 @@ public class IdentityConfiguration {
       StoreDirectory storeDirectory,
       StoreMembershipIdGenerator storeMembershipIdGenerator,
       ClockProvider identityClockProvider,
+      TenantActivity tenantActivity,
       PlatformTransactionManager transactionManager
   ) {
     return transactional(
@@ -129,7 +137,8 @@ public class IdentityConfiguration {
             storeMembershipRepository,
             storeDirectory,
             storeMembershipIdGenerator,
-            identityClockProvider
+            identityClockProvider,
+            tenantActivity
         ),
         transactionManager
     );
@@ -143,6 +152,61 @@ public class IdentityConfiguration {
   ) {
     return transactional(
         new ResolveSubjectHandler(userRepository, storeMembershipRepository),
+        transactionManager
+    );
+  }
+
+  @Bean
+  CreateUserHandler createUserHandler(
+      UserRepository userRepository,
+      IdentityProviderAccounts identityProviderAccounts,
+      UserIdGenerator userIdGenerator,
+      ClockProvider identityClockProvider,
+      StoreMembershipRepository storeMembershipRepository,
+      StoreMembershipIdGenerator storeMembershipIdGenerator,
+      StoreDirectory storeDirectory,
+      TenantActivity tenantActivity,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new CreateUserHandler(
+            userRepository,
+            identityProviderAccounts,
+            userIdGenerator,
+            identityClockProvider,
+            storeMembershipRepository,
+            storeMembershipIdGenerator,
+            storeDirectory,
+            tenantActivity
+        ),
+        transactionManager
+    );
+  }
+
+  @Bean
+  ListMyStoresHandler listMyStoresHandler(
+      StoreMembershipRepository storeMembershipRepository,
+      StoreDirectory storeDirectory
+  ) {
+    return new ListMyStoresHandler(storeMembershipRepository, storeDirectory);
+  }
+
+  @Bean
+  PlatformAdminRepository platformAdminRepository(
+      SpringDataPlatformAdminRepository springDataRepository
+  ) {
+    return new PlatformAdminRepositoryAdapter(springDataRepository);
+  }
+
+  @Bean
+  CreatePlatformAdminHandler createPlatformAdminHandler(
+      PlatformAdminRepository platformAdminRepository,
+      ClockProvider identityClockProvider,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new CreatePlatformAdminHandler(
+            platformAdminRepository, identityClockProvider),
         transactionManager
     );
   }

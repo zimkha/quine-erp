@@ -1,0 +1,355 @@
+package com.zim.quine.keycloak;
+
+import com.zim.quine.PostgresContainerSupport;
+import com.zim.quine.QuineApplication;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.utility.MountableFile;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The whole authentication and authorization path over real HTTP, with a real
+ * Keycloak running the two dev realms. Nothing is faked.
+ */
+@SpringBootTest(
+    classes = QuineApplication.class,
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class AuthenticationEndToEndIT {
+
+  private static final String PASSWORD = "not-a-real-password-1";
+  private static final String PROVISIONER_SECRET = UUID.randomUUID().toString();
+  private static final String ADMIN_PASSWORD = UUID.randomUUID().toString();
+
+  static final GenericContainer<?> KEYCLOAK =
+      new GenericContainer<>("quay.io/keycloak/keycloak:26.8.4")
+          .withCommand("start-dev", "--import-realm")
+          .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "it-admin")
+          .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", UUID.randomUUID().toString())
+          .withEnv("QUINE_KEYCLOAK_PROVISIONER_SECRET", PROVISIONER_SECRET)
+          .withEnv("QUINE_PLATFORM_ADMIN_PASSWORD", ADMIN_PASSWORD)
+          .withCopyFileToContainer(
+              MountableFile.forHostPath("../docker/keycloak/quine-realm.dev.json"),
+              "/opt/keycloak/data/import/quine-realm.json")
+          .withCopyFileToContainer(
+              MountableFile.forHostPath(
+                  "../docker/keycloak/quine-platform-realm.dev.json"),
+              "/opt/keycloak/data/import/quine-platform-realm.json")
+          .withExposedPorts(8080)
+          .waitingFor(Wait.forHttp("/realms/quine-platform")
+              .forPort(8080)
+              .withStartupTimeout(Duration.ofMinutes(5)));
+
+  static {
+    KEYCLOAK.start();
+  }
+
+  @DynamicPropertySource
+  static void configure(DynamicPropertyRegistry registry) {
+    registry.add("spring.datasource.url", PostgresContainerSupport.POSTGRES::getJdbcUrl);
+    registry.add("spring.datasource.username", PostgresContainerSupport.POSTGRES::getUsername);
+    registry.add("spring.datasource.password", PostgresContainerSupport.POSTGRES::getPassword);
+    registry.add("quine.security.keycloak.url", AuthenticationEndToEndIT::keycloak);
+    registry.add("quine.security.keycloak.client-secret", () -> PROVISIONER_SECRET);
+    registry.add("quine.security.oidc.issuer-uri", () -> realm("quine"));
+    registry.add("quine.security.oidc.jwk-set-uri",
+        () -> realm("quine") + "/protocol/openid-connect/certs");
+    registry.add("quine.security.platform-oidc.issuer-uri",
+        () -> realm("quine-platform"));
+    registry.add("quine.security.platform-oidc.jwk-set-uri",
+        () -> realm("quine-platform") + "/protocol/openid-connect/certs");
+    registry.add("quine.platform.bootstrap.subject",
+        () -> "00000000-0000-4000-8000-000000000001");
+    registry.add("quine.platform.bootstrap.email", () -> "admin@quine.local");
+  }
+
+  @LocalServerPort
+  int port;
+
+  @Autowired
+  JdbcTemplate jdbcTemplate;
+
+  @Autowired
+  RequestMappingHandlerMapping requestMappingHandlerMapping;
+
+  private final HttpClient http = HttpClient.newHttpClient();
+  private final JsonMapper json = JsonMapper.builder().build();
+
+  @Test
+  void shouldAuthenticateAndAuthorizeFromRegistrationToClosure()
+      throws Exception {
+    // --- registration is the only public route
+    String emailA = email("owner-a");
+    String emailB = email("owner-b");
+    JsonNode orgA = register(emailA);
+    JsonNode orgB = register(emailB);
+    String a = orgA.get("organizationId").asString();
+    String hqA = orgA.get("headquartersId").asString();
+    String hqB = orgB.get("headquartersId").asString();
+    String ownerA = token("quine", "quine-dev-cli", emailA, PASSWORD);
+    String ownerB = token("quine", "quine-dev-cli", emailB, PASSWORD);
+
+    assertThat(ok(200, get("/api/me", ownerA)).get("role").asString())
+        .isEqualTo("OWNER");
+    assertThat(storeIds(ownerA)).containsExactly(hqA);
+
+    // --- nobody activates their own organization
+    String newStore = "{\"storeCode\":\"S-2\",\"storeName\":\"Second\"}";
+    refused(409, "ORGANIZATION_PENDING_VALIDATION",
+        post("/api/organizations/" + a + "/stores", ownerA, newStore));
+    refused(409, "ORGANIZATION_PENDING_VALIDATION",
+        post("/api/users", ownerA, user(email("early"), "STAFF", hqA)));
+    assertThat(post("/api/organizations/" + a + "/activation", ownerA, "")
+        .statusCode()).isEqualTo(404);
+
+    // --- the platform administrator does, with a token of another realm
+    String admin = token("quine-platform", "quine-platform-dev-cli",
+        "admin@quine.local", ADMIN_PASSWORD);
+    refused(401, "AUTHENTICATION_REQUIRED",
+        get("/api/platform/organizations", ownerA));
+    refused(401, "AUTHENTICATION_REQUIRED",
+        get("/api/platform/organizations", null));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/me", admin));
+    refused(400, "VALIDATION_FAILED",
+        get("/api/platform/organizations?size=0", admin));
+
+    JsonNode pending = ok(200, get(
+        "/api/platform/organizations?status=PENDING_ACTIVATION&size=100", admin));
+    assertThat(pending.get("items").valueStream()
+        .map(item -> item.get("organizationId").asString())).contains(a);
+    ok(200, post("/api/platform/organizations/" + a + "/activation", admin, ""));
+    refused(409, "ORGANIZATION_ALREADY_ACTIVE",
+        post("/api/platform/organizations/" + a + "/activation", admin, ""));
+    refused(404, "ORGANIZATION_NOT_FOUND", post(
+        "/api/platform/organizations/" + UUID.randomUUID() + "/activation",
+        admin, ""));
+
+    // --- the owner builds the team
+    String second = ok(201, post(
+        "/api/organizations/" + a + "/stores", ownerA, newStore))
+        .get("storeId").asString();
+    String ownerId = ok(200, get("/api/me", ownerA)).get("userId").asString();
+    ok(201, post("/api/users/" + ownerId + "/stores", ownerA,
+        "{\"storeId\":\"" + second + "\"}"));
+    assertThat(storeIds(ownerA)).containsExactlyInAnyOrder(hqA, second);
+
+    String managerEmail = email("manager");
+    String staffEmail = email("staff");
+    ok(201, post("/api/users", ownerA, user(managerEmail, "MANAGER", hqA)));
+    String staffId = ok(201, post(
+        "/api/users", ownerA, user(staffEmail, "STAFF", second)))
+        .get("userId").asString();
+    refused(422, "INVALID_ROLE",
+        post("/api/users", ownerA, user(email("x"), "OWNER", hqA)));
+    refused(404, "STORE_NOT_FOUND",
+        post("/api/users", ownerA, user(email("y"), "STAFF", hqB)));
+    refused(409, "EMAIL_ALREADY_EXISTS",
+        post("/api/users", ownerA, user(staffEmail, "STAFF", hqA)));
+
+    // --- what each role may do
+    String manager = token("quine", "quine-dev-cli", managerEmail, PASSWORD);
+    String staff = token("quine", "quine-dev-cli", staffEmail, PASSWORD);
+    String third = "{\"storeCode\":\"S-3\",\"storeName\":\"Third\"}";
+    ok(201, post("/api/organizations/" + a + "/stores", manager, third));
+    refused(403, "ACCESS_DENIED",
+        post("/api/organizations/" + a + "/closure", manager, ""));
+    refused(403, "ACCESS_DENIED",
+        post("/api/users", manager, user(email("z"), "STAFF", hqA)));
+
+    assertThat(storeIds(staff)).containsExactly(second);
+    refused(403, "ACCESS_DENIED",
+        post("/api/organizations/" + a + "/stores", staff, third));
+    refused(403, "ACCESS_DENIED", post("/api/users/" + staffId + "/stores",
+        staff, "{\"storeId\":\"" + hqA + "\"}"));
+
+    // --- another tenant sees nothing
+    refused(404, "ORGANIZATION_NOT_FOUND",
+        post("/api/organizations/" + a + "/closure", ownerB, ""));
+    refused(404, "USER_NOT_FOUND", post("/api/users/" + staffId + "/stores",
+        ownerB, "{\"storeId\":\"" + hqB + "\"}"));
+
+    // --- the database decides, at once, whatever the token still says
+    jdbcTemplate.update("UPDATE identity.users SET role = 'STAFF' "
+        + "WHERE email = ?", managerEmail);
+    refused(403, "ACCESS_DENIED",
+        post("/api/organizations/" + a + "/stores", manager, third));
+    jdbcTemplate.update("DELETE FROM identity.store_memberships "
+        + "WHERE user_id = ?::uuid", staffId);
+    assertThat(storeIds(staff)).isEmpty();
+    jdbcTemplate.update("DELETE FROM identity.users WHERE id = ?::uuid", staffId);
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/me", staff));
+
+    // --- a platform account is only an admin while our row says so
+    jdbcTemplate.update("UPDATE identity.platform_admins SET active = false");
+    refused(401, "AUTHENTICATION_REQUIRED",
+        get("/api/platform/organizations", admin));
+    jdbcTemplate.update("UPDATE identity.platform_admins SET active = true");
+    ok(200, get("/api/platform/organizations", admin));
+
+    // --- closing is the owner's, and ends user management
+    ok(200, post("/api/organizations/" + a + "/closure", ownerA, ""));
+    refused(409, "ORGANIZATION_CLOSED",
+        post("/api/users", ownerA, user(email("late"), "STAFF", hqA)));
+  }
+
+  @Test
+  void shouldRefuseEveryTokenThatIsNotOurs() throws Exception {
+    String email = email("owner");
+    register(email);
+    String token = token("quine", "quine-dev-cli", email, PASSWORD);
+
+    HttpResponse<String> anonymous = get("/api/me", null);
+    refused(401, "TENANT_NOT_RESOLVED", anonymous);
+    assertThat(anonymous.headers().firstValue("WWW-Authenticate"))
+        .contains("Bearer realm=\"quine-erp\"");
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/me", "not-a-token"));
+    refused(401, "TENANT_NOT_RESOLVED",
+        get("/api/me", token.substring(0, token.length() - 8) + "AAAAAAAA"));
+    // Signed by our realm, but not issued for this API.
+    String provisioner = form("quine", Map.of(
+        "grant_type", "client_credentials",
+        "client_id", "quine-provisioner",
+        "client_secret", PROVISIONER_SECRET));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/me", provisioner));
+    refused(401, "TENANT_NOT_RESOLVED",
+        get("/api/me?access_token=" + token, null));
+    // 401 comes before validation.
+    refused(401, "TENANT_NOT_RESOLVED", post("/api/users", null, "{}"));
+    refused(400, "VALIDATION_FAILED", post("/api/users", token, "{}"));
+  }
+
+  /** A route added without thinking about access is still closed. */
+  @Test
+  void shouldRequireATokenOnEveryRouteButRegistration() throws Exception {
+    int checked = 0;
+    for (var mapping : requestMappingHandlerMapping.getHandlerMethods().keySet()) {
+      for (String pattern : mapping.getPatternValues()) {
+        for (RequestMethod method : mapping.getMethodsCondition().getMethods()) {
+          if (pattern.equals("/api/organizations") && method == RequestMethod.POST
+              || !pattern.startsWith("/api/")) {
+            continue;
+          }
+          String path = pattern.replaceAll("\\{[^}]+}", UUID.randomUUID().toString());
+          assertThat(send(method.name(), path, null, "{}").statusCode())
+              .as("%s %s", method, pattern)
+              .isEqualTo(401);
+          checked++;
+        }
+      }
+    }
+    assertThat(checked).isGreaterThanOrEqualTo(10);
+  }
+
+  // --- helpers
+
+  private JsonNode register(String email) throws Exception {
+    return ok(201, post("/api/organizations", null, """
+        {"organizationName":"Quincaillerie","legalName":"Quincaillerie %s",
+         "currencyCode":"XOF","headquartersCode":"HQ-1","headquartersName":"HQ",
+         "ownerEmail":"%s","ownerPassword":"%s"}
+        """.formatted(UUID.randomUUID(), email, PASSWORD)));
+  }
+
+  private static String user(String email, String role, String storeId) {
+    return """
+        {"email":"%s","password":"%s","role":"%s","storeIds":["%s"]}
+        """.formatted(email, PASSWORD, role, storeId);
+  }
+
+  private java.util.List<String> storeIds(String token) throws Exception {
+    return ok(200, get("/api/me/stores", token)).get("stores").valueStream()
+        .map(store -> store.get("storeId").asString())
+        .toList();
+  }
+
+  private JsonNode ok(int status, HttpResponse<String> response) {
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+    return json.readTree(response.body());
+  }
+
+  private void refused(int status, String code, HttpResponse<String> response) {
+    assertThat(ok(status, response).get("code").asString()).isEqualTo(code);
+  }
+
+  private HttpResponse<String> get(String path, String token) throws Exception {
+    return send("GET", path, token, null);
+  }
+
+  private HttpResponse<String> post(String path, String token, String body)
+      throws Exception {
+    return send("POST", path, token, body);
+  }
+
+  private HttpResponse<String> send(
+      String method, String path, String token, String body
+  ) throws IOException, InterruptedException {
+    HttpRequest.Builder request = HttpRequest
+        .newBuilder(URI.create("http://localhost:" + port + path))
+        .header("Content-Type", "application/json")
+        .method(method, body == null
+            ? HttpRequest.BodyPublishers.noBody()
+            : HttpRequest.BodyPublishers.ofString(body));
+    if (token != null) {
+      request.header("Authorization", "Bearer " + token);
+    }
+    return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private String token(String realm, String client, String user, String password)
+      throws Exception {
+    return form(realm, Map.of("grant_type", "password", "client_id", client,
+        "username", user, "password", password));
+  }
+
+  private String form(String realm, Map<String, String> fields)
+      throws Exception {
+    String body = fields.entrySet().stream()
+        .map(field -> field.getKey() + "="
+            + URLEncoder.encode(field.getValue(), StandardCharsets.UTF_8))
+        .collect(Collectors.joining("&"));
+    HttpResponse<String> response = http.send(
+        HttpRequest.newBuilder(URI.create(
+                realm(realm) + "/protocol/openid-connect/token"))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    return json.readTree(response.body()).get("access_token").asString();
+  }
+
+  private static String keycloak() {
+    return "http://" + KEYCLOAK.getHost() + ":" + KEYCLOAK.getMappedPort(8080);
+  }
+
+  private static String realm(String name) {
+    return keycloak() + "/realms/" + name;
+  }
+
+  private static String email(String prefix) {
+    return prefix + "-" + UUID.randomUUID() + "@example.com";
+  }
+}

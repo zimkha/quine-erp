@@ -5,7 +5,14 @@ import com.zim.organization.application.handler.AddStoreHandler;
 import com.zim.organization.application.handler.ChangeHeadquartersHandler;
 import com.zim.organization.application.handler.CloseOrganizationHandler;
 import com.zim.organization.application.handler.DeactivateStoreHandler;
+import com.zim.organization.application.handler.CheckTenantCanManageUsersHandler;
 import com.zim.organization.application.handler.FindTenantStoresHandler;
+import com.zim.organization.application.handler.ListPlatformOrganizationsHandler;
+import com.zim.organization.application.port.TenantStatusReader;
+import com.zim.organization.infrastructure.persistence.adapteur.TenantStatusReaderAdapter;
+import com.zim.organization.application.handler.PlatformActivateOrganizationHandler;
+import com.zim.organization.application.port.PlatformOrganizationReader;
+import com.zim.organization.infrastructure.persistence.adapteur.PlatformOrganizationReaderAdapter;
 import com.zim.organization.application.handler.RegisterOrganizationHandler;
 import com.zim.organization.application.port.ClockProvider;
 import com.zim.organization.application.port.DomainEventPublisher;
@@ -144,6 +151,48 @@ public class OrganizationConfiguration {
             clockProvider,
             domainEventPublisher
         ),
+        transactionManager
+    );
+  }
+
+  @Bean
+  PlatformOrganizationReader platformOrganizationReader(
+      SpringDataOrganizationRepository repository
+  ) {
+    return new PlatformOrganizationReaderAdapter(repository);
+  }
+
+  /** The delegate is already transactional. */
+  @Bean
+  PlatformActivateOrganizationHandler platformActivateOrganizationHandler(
+      PlatformOrganizationReader platformOrganizationReader,
+      ActivateOrganizationHandler activateOrganizationHandler
+  ) {
+    return new PlatformActivateOrganizationHandler(
+        platformOrganizationReader, activateOrganizationHandler);
+  }
+
+  @Bean
+  ListPlatformOrganizationsHandler listPlatformOrganizationsHandler(
+      PlatformOrganizationReader platformOrganizationReader
+  ) {
+    return new ListPlatformOrganizationsHandler(platformOrganizationReader);
+  }
+
+  @Bean
+  TenantStatusReader tenantStatusReader(
+      SpringDataOrganizationRepository repository
+  ) {
+    return new TenantStatusReaderAdapter(repository);
+  }
+
+  @Bean
+  CheckTenantCanManageUsersHandler checkTenantCanManageUsersHandler(
+      TenantStatusReader tenantStatusReader,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new CheckTenantCanManageUsersHandler(tenantStatusReader),
         transactionManager
     );
   }

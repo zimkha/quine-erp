@@ -1,5 +1,5 @@
-# Local smoke environment: Postgres, Keycloak + the app with the "smoke" profile, which
-# reads the tenant from the X-Smoke-Tenant header. Never use it in production.
+# Local development environment: Postgres, Keycloak and the app. The Keycloak
+# realms enable password grants: never use this in production.
 #
 # No credential is written here: export the variables first (or put them in a
 # git-ignored .env file), e.g.
@@ -31,6 +31,7 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${QUINE_KEYCLOAK_ADMIN_PASSWORD:?QUINE_KEYCLOAK_ADMIN_PASSWORD must be set}
       QUINE_KEYCLOAK_PROVISIONER_SECRET: ${QUINE_KEYCLOAK_PROVISIONER_SECRET:?QUINE_KEYCLOAK_PROVISIONER_SECRET must be set}
       # The issuer seen by the browser; containers reach Keycloak as keycloak:8080.
+      QUINE_PLATFORM_ADMIN_PASSWORD: ${QUINE_PLATFORM_ADMIN_PASSWORD:?QUINE_PLATFORM_ADMIN_PASSWORD must be set}
       KC_HOSTNAME: http://localhost:18081
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports:
@@ -46,7 +47,13 @@ services:
       keycloak:
         condition: service_started
     environment:
-      SPRING_PROFILES_ACTIVE: smoke
+      QUINE_OIDC_ISSUER_URI: http://localhost:18081/realms/quine
+      QUINE_OIDC_JWK_SET_URI: http://keycloak:8080/realms/quine/protocol/openid-connect/certs
+      QUINE_PLATFORM_OIDC_ISSUER_URI: http://localhost:18081/realms/quine-platform
+      QUINE_PLATFORM_OIDC_JWK_SET_URI: http://keycloak:8080/realms/quine-platform/protocol/openid-connect/certs
+      # The platform admin of the dev realm (fixed id there).
+      QUINE_PLATFORM_BOOTSTRAP_SUBJECT: 00000000-0000-4000-8000-000000000001
+      QUINE_PLATFORM_BOOTSTRAP_EMAIL: admin@quine.local
       QUINE_DB_URL: jdbc:postgresql://postgres:5432/quine
       QUINE_DB_USER: quine
       QUINE_DB_PASSWORD: ${QUINE_DB_PASSWORD:?QUINE_DB_PASSWORD must be set}

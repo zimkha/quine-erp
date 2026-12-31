@@ -1,19 +1,25 @@
 package com.zim.quine;
 
 import com.zim.identity.infrastructure.configuration.IdentityConfiguration;
+import com.zim.identity.presentation.rest.MeController;
+import com.zim.identity.presentation.rest.UserController;
+import com.zim.identity.presentation.rest.exception.IdentityApiExceptionHandler;
 import com.zim.organization.infrastructure.configuration.OrganizationConfiguration;
 import com.zim.organization.presentation.rest.OrganizationController;
+import com.zim.organization.presentation.rest.PlatformOrganizationController;
 import com.zim.organization.presentation.rest.TenantOrganizationController;
 import com.zim.organization.presentation.rest.exception.ApiExceptionHandler;
 import com.zim.shared.web.WebSharedConfiguration;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 
-@EnableAutoConfiguration
+// No in-memory user with a generated password: Keycloak is the only way in.
+@EnableAutoConfiguration(exclude = UserDetailsServiceAutoConfiguration.class)
 @ComponentScan("com.zim.quine")
 @EntityScan(basePackages = {
     "com.zim.organization.infrastructure.persistence.entity",
@@ -28,6 +34,10 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
     IdentityConfiguration.class,
     OrganizationController.class,
     TenantOrganizationController.class,
+    PlatformOrganizationController.class,
+    MeController.class,
+    UserController.class,
+    IdentityApiExceptionHandler.class,
     ApiExceptionHandler.class,
     WebSharedConfiguration.class
 })
