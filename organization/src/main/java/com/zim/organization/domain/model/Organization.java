@@ -1,5 +1,7 @@
 package com.zim.organization.domain.model;
 
+import com.zim.organization.domain.event.OrganizationRejected;
+import com.zim.organization.domain.rule.OrganizationMustBePendingToBeRejectedRule;
 import com.zim.shared.domain.StoreId;
 import com.zim.organization.domain.event.*;
 import com.zim.organization.domain.rule.*;
@@ -192,6 +194,18 @@ public final class Organization  extends AggregateRoot {
             occurredAt
         )
     );
+  }
+
+  public void reject(UUID eventId, Instant occurredAt) {
+    Objects.requireNonNull(eventId, "Event id cannot be null");
+    Objects.requireNonNull(occurredAt, "Occurred at cannot be null");
+
+    checkRule(new OrganizationMustBePendingToBeRejectedRule(status));
+
+    status = OrganizationStatus.REJECTED;
+
+    registerEvent(
+        new OrganizationRejected(eventId, id, tenantId, occurredAt));
   }
 
   public void close(

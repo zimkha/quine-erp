@@ -1,5 +1,6 @@
 package com.zim.quine;
 
+import com.zim.organization.presentation.rest.OwnOrganizationController;
 import com.zim.identity.infrastructure.configuration.IdentityConfiguration;
 import com.zim.identity.presentation.rest.MeController;
 import com.zim.identity.presentation.rest.UserController;
@@ -33,6 +34,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
     OrganizationConfiguration.class,
     IdentityConfiguration.class,
     OrganizationController.class,
+    OwnOrganizationController.class,
     TenantOrganizationController.class,
     PlatformOrganizationController.class,
     MeController.class,

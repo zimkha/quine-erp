@@ -196,8 +196,10 @@ class StoreTenantBackfillMigrationIT {
     }
   }
 
+  /** Up to V3, the migration under test. */
   private MigrateResult migrateToLatest() {
     return Flyway.configure()
+        .target("3")
         .dataSource(url, postgres.getUsername(), postgres.getPassword())
         .locations(LOCATION)
         .schemas("organization")

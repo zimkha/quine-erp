@@ -2009,6 +2009,14 @@ class TenantOrganizationControllerTest {
       organization.close(UUID.randomUUID(), CREATED_AT);
     }
 
+    if (status == OrganizationStatus.REJECTED) {
+      organization = Organization.restore(
+          organization.id(), organization.tenantId(), organization.name(),
+          organization.legalName(), organization.currency(), status,
+          organization.stores(), organization.createdAt(),
+          0L);
+    }
+
     organization.clearDomainEvents();
     assertThat(organization.status()).isEqualTo(status);
     return organization;

@@ -1,5 +1,14 @@
 package com.zim.organization.infrastructure.configuration;
 
+import org.springframework.transaction.TransactionDefinition;
+import com.zim.organization.application.handler.GetOwnOrganizationHandler;
+import com.zim.organization.application.handler.PlatformOrganizationAction;
+import com.zim.organization.application.handler.PlatformSuspendOrganizationHandler;
+import com.zim.organization.application.handler.PlatformReinstateOrganizationHandler;
+import com.zim.organization.application.handler.PlatformRejectOrganizationHandler;
+import com.zim.organization.application.port.OwnerContactLookup;
+import com.zim.organization.application.port.PlatformAuditTrail;
+import com.zim.organization.infrastructure.persistence.adapteur.PlatformAuditTrailAdapter;
 import com.zim.organization.application.handler.ActivateOrganizationHandler;
 import com.zim.organization.application.handler.AddStoreHandler;
 import com.zim.organization.application.handler.ChangeHeadquartersHandler;
@@ -162,21 +171,39 @@ public class OrganizationConfiguration {
     return new PlatformOrganizationReaderAdapter(repository);
   }
 
-  /** The delegate is already transactional. */
+  /** One transaction for the activation and its trace. */
   @Bean
   PlatformActivateOrganizationHandler platformActivateOrganizationHandler(
       PlatformOrganizationReader platformOrganizationReader,
-      ActivateOrganizationHandler activateOrganizationHandler
+      ActivateOrganizationHandler activateOrganizationHandler,
+      PlatformAuditTrail platformAuditTrail,
+      PlatformTransactionManager transactionManager
   ) {
-    return new PlatformActivateOrganizationHandler(
-        platformOrganizationReader, activateOrganizationHandler);
+    return transactional(
+        new PlatformActivateOrganizationHandler(
+            platformOrganizationReader,
+            activateOrganizationHandler,
+            platformAuditTrail
+        ),
+        transactionManager
+    );
   }
 
   @Bean
   ListPlatformOrganizationsHandler listPlatformOrganizationsHandler(
-      PlatformOrganizationReader platformOrganizationReader
+      PlatformOrganizationReader platformOrganizationReader,
+      OwnerContactLookup ownerContactLookup,
+      PlatformTransactionManager transactionManager
   ) {
-    return new ListPlatformOrganizationsHandler(platformOrganizationReader);
+    // Page and totals from one snapshot: read committed would not give it.
+    DefaultTransactionAttribute snapshot = new DefaultTransactionAttribute();
+    snapshot.setReadOnly(true);
+    snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    return transactional(
+        new ListPlatformOrganizationsHandler(
+            platformOrganizationReader, ownerContactLookup),
+        transactionManager,
+        snapshot);
   }
 
   @Bean
@@ -195,6 +222,68 @@ public class OrganizationConfiguration {
         new CheckTenantCanManageUsersHandler(tenantStatusReader),
         transactionManager
     );
+  }
+
+  @Bean
+  GetOwnOrganizationHandler getOwnOrganizationHandler(
+      OrganizationRepository organizationRepository,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new GetOwnOrganizationHandler(organizationRepository),
+        transactionManager
+    );
+  }
+
+  @Bean
+  PlatformAuditTrail platformAuditTrail(EntityManager entityManager) {
+    return new PlatformAuditTrailAdapter(entityManager);
+  }
+
+  @Bean
+  PlatformOrganizationAction platformOrganizationAction(
+      PlatformOrganizationReader platformOrganizationReader,
+      OrganizationRepository organizationRepository,
+      EventIdGenerator eventIdGenerator,
+      ClockProvider clockProvider,
+      DomainEventPublisher domainEventPublisher,
+      PlatformAuditTrail platformAuditTrail
+  ) {
+    return new PlatformOrganizationAction(
+        platformOrganizationReader,
+        organizationRepository,
+        eventIdGenerator,
+        clockProvider,
+        domainEventPublisher,
+        platformAuditTrail
+    );
+  }
+
+  @Bean
+  PlatformSuspendOrganizationHandler platformSuspendOrganizationHandler(
+      PlatformOrganizationAction action,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new PlatformSuspendOrganizationHandler(action), transactionManager);
+  }
+
+  @Bean
+  PlatformReinstateOrganizationHandler platformReinstateOrganizationHandler(
+      PlatformOrganizationAction action,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new PlatformReinstateOrganizationHandler(action), transactionManager);
+  }
+
+  @Bean
+  PlatformRejectOrganizationHandler platformRejectOrganizationHandler(
+      PlatformOrganizationAction action,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new PlatformRejectOrganizationHandler(action), transactionManager);
   }
 
   @Bean
@@ -300,11 +389,20 @@ public class OrganizationConfiguration {
       T handler,
       PlatformTransactionManager transactionManager
   ) {
+    return transactional(
+        handler, transactionManager, new DefaultTransactionAttribute());
+  }
+
+  private static <T> T transactional(
+      T handler,
+      PlatformTransactionManager transactionManager,
+      DefaultTransactionAttribute attribute
+  ) {
     NameMatchTransactionAttributeSource attributes =
         new NameMatchTransactionAttributeSource();
     attributes.addTransactionalMethod(
         "handle",
-        new DefaultTransactionAttribute()
+        attribute
     );
 
     ProxyFactory proxyFactory = new ProxyFactory(handler);

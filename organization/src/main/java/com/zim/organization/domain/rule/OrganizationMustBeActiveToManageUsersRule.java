@@ -28,6 +28,7 @@ public record OrganizationMustBeActiveToManageUsersRule(
       case PENDING_ACTIVATION -> "ORGANIZATION_PENDING_VALIDATION";
       case SUSPENDED -> "ORGANIZATION_SUSPENDED";
       case CLOSED -> "ORGANIZATION_CLOSED";
+      case REJECTED -> "ORGANIZATION_REJECTED";
       case ACTIVE -> "ORGANIZATION_ACTIVE";
     };
   }

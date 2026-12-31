@@ -1,5 +1,6 @@
 package com.zim.organization.infrastructure.persistence.entity;
 
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.*;
 
 import java.time.Instant;
@@ -86,6 +87,7 @@ public class OrganizationEntity {
       cascade = CascadeType.ALL,
       fetch = FetchType.LAZY
   )
+  @OrderBy("createdAt ASC, id ASC")
   private List<StoreEntity> stores = new ArrayList<>();
 
   protected OrganizationEntity() {

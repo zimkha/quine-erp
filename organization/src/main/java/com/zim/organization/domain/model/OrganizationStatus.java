@@ -4,5 +4,6 @@ public enum OrganizationStatus {
     PENDING_ACTIVATION,
     ACTIVE,
     SUSPENDED,
-    CLOSED
+    CLOSED,
+    REJECTED
 }

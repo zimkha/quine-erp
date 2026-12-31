@@ -21,6 +21,9 @@ public interface OrganizationRepository {
       OrganizationId organizationId
   );
 
+  /** The tenant's own organization; there is at most one. */
+  Optional<Organization> findByTenantId(TenantId tenantId);
+
   /**
    * Global on purpose: legal names are unique across all tenants.
    */

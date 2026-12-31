@@ -84,4 +84,10 @@ public final class InMemoryOrganizationRepository
         .map(LegalName::normalizedValue)
         .anyMatch(normalized::equals);
   }
+
+  @Override
+  public java.util.Optional<com.zim.organization.domain.model.Organization>
+      findByTenantId(com.zim.shared.domain.TenantId tenantId) {
+    throw new UnsupportedOperationException();
+  }
 }

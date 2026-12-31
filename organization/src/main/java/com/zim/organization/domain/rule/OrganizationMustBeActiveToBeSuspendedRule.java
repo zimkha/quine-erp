@@ -23,12 +23,18 @@ public record OrganizationMustBeActiveToBeSuspendedRule(
 
   @Override
   public String code() {
-    return "ORGANIZATION_CANNOT_BE_SUSPENDED";
+    return switch (currentStatus) {
+      case SUSPENDED -> "ORGANIZATION_ALREADY_SUSPENDED";
+      default -> "ORGANIZATION_CANNOT_BE_SUSPENDED";
+    };
   }
 
   @Override
   public String message() {
-    return "Organization cannot be suspended from status '%s'"
-        .formatted(currentStatus);
+    return switch (currentStatus) {
+      case SUSPENDED -> "Organization is already suspended";
+      default -> "Organization cannot be suspended from status '%s'"
+          .formatted(currentStatus);
+    };
   }
 }

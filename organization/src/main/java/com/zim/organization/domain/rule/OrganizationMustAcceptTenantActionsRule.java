@@ -30,7 +30,7 @@ public record OrganizationMustAcceptTenantActionsRule(
   @Override
   public boolean isBroken() {
     return switch (currentStatus) {
-      case PENDING_ACTIVATION, SUSPENDED -> true;
+      case PENDING_ACTIVATION, SUSPENDED, REJECTED -> true;
       default -> false;
     };
   }
@@ -40,6 +40,7 @@ public record OrganizationMustAcceptTenantActionsRule(
     return switch (currentStatus) {
       case PENDING_ACTIVATION -> "ORGANIZATION_PENDING_VALIDATION";
       case SUSPENDED -> "ORGANIZATION_SUSPENDED";
+      case REJECTED -> "ORGANIZATION_REJECTED";
       default -> "ORGANIZATION_ACCEPTS_TENANT_ACTIONS";
     };
   }
@@ -50,6 +51,7 @@ public record OrganizationMustAcceptTenantActionsRule(
       case PENDING_ACTIVATION ->
           "Organization is waiting for validation by the platform";
       case SUSPENDED -> "Organization is suspended by the platform";
+      case REJECTED -> "Organization registration was rejected";
       default -> "Organization accepts tenant actions from status '%s'"
           .formatted(currentStatus);
     };

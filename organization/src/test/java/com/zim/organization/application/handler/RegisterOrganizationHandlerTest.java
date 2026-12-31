@@ -79,6 +79,11 @@ class RegisterOrganizationHandlerTest {
           }
 
           @Override
+          public Optional<Organization> findByTenantId(TenantId tenantId) {
+            return repository.findByTenantId(tenantId);
+          }
+
+          @Override
           public boolean existsByLegalName(String normalizedLegalName) {
             return repository.existsByLegalName(normalizedLegalName);
           }
