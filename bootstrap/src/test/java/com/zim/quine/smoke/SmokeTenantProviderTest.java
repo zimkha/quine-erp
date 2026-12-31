@@ -82,6 +82,7 @@ class SmokeTenantProviderTest {
     mockMvc.perform(
             post("/api/organizations/{id}/activation", organization)
                 .header("X-Smoke-Tenant", tenant.toString())
+                .header("X-Store-Id", "ignored-on-tenant-endpoints")
         )
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("ACTIVE"));
