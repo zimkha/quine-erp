@@ -55,9 +55,10 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   forgotten import fails loudly). It depends on `shared` only, never on a business module. Its test-jar
   (`com.zim.shared.web.testing`: `DefaultLocaleExtension`, `LocaleScenario`, `RequestDtoConstraintGuard`,
   `AdviceAssertions`) is the shared test support. `maven-enforcer-plugin` `bannedDependencies` in each
-  module pom forbids `organization` and `identity` from depending on each other.
+  module pom forbids `organization`, `identity` and `catalog` from depending on each other.
+  `InvalidQueryParameterException` (400) and `QueryParameters`, for hand-read query parameters, live there.
 - **`bootstrap`** is the composition root: a Spring Boot app (`QuineApplication`) that wires the
-  business modules (today `organization` and `identity`) and holds the security chains (see **Authentication** below).
+  business modules (today `organization`, `identity` and `catalog`) and holds the security chains (see **Authentication** below).
 
   ```bash
   # No credential is committed. Export them first (random, local only; or put them in a git-ignored .env):
@@ -79,7 +80,7 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   database that already has users).
 
   The Postman collection in `docs/postman/` runs against it (see its description).
-- **`organization`** is the only fully implemented business module and is the reference to
+- **`organization`** is the most complete business module and is the reference to
   follow when building out the others (same package layout, same CQRS-ish handler pattern,
   same test layering).
 - **`identity`** holds users (e-mail, `identity_subject`, role, one owner per tenant), their store memberships,
@@ -92,7 +93,11 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   deactivated user is refused from the next request (401), cannot be attached to a store, and keeps their Keycloak
   account. `GET /api/me` and `/api/me/stores` are user-scoped. `identity` sees stores only through its
   `StoreDirectory` port, implemented in `bootstrap`. There is **no cross-schema foreign key** to `organization.stores` (T11-A2).
-- The other business modules (`customer`, `supplier`, `catalog`, `inventory`,
+- **`catalog`** holds the tenant's products (common to all its stores), in its own `catalog` schema:
+  `POST`/`GET /api/products` and `GET /api/products/{id}` (`OWNER`, `MANAGER`), only while the organization is
+  `ACTIVE` (its `TenantActivity` port, implemented in `bootstrap`). The SKU is unique per tenant and immutable.
+  Next slices: `docs/tickets/catalog-C1.md`.
+- The other business modules (`customer`, `supplier`, `inventory`,
   `purchasing`, `sales`, `cash`, `notification`, `reporting`) are scaffolded (POM only, single
   placeholder `Main.java`) and not yet implemented.
 

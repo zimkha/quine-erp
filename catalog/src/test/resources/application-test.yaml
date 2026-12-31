@@ -1,0 +1,14 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+    properties:
+      hibernate:
+        default_schema: catalog
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/catalog
+    schemas: catalog
+    default-schema: catalog

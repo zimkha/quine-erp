@@ -1,5 +1,8 @@
 package com.zim.quine;
 
+import com.zim.catalog.infrastructure.configuration.CatalogConfiguration;
+import com.zim.catalog.presentation.rest.ProductController;
+import com.zim.catalog.presentation.rest.exception.CatalogApiExceptionHandler;
 import com.zim.organization.presentation.rest.OwnOrganizationController;
 import com.zim.identity.infrastructure.configuration.IdentityConfiguration;
 import com.zim.identity.presentation.rest.MeController;
@@ -24,11 +27,13 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 @ComponentScan("com.zim.quine")
 @EntityScan(basePackages = {
     "com.zim.organization.infrastructure.persistence.entity",
-    "com.zim.identity.infrastructure.persistence.entity"
+    "com.zim.identity.infrastructure.persistence.entity",
+    "com.zim.catalog.infrastructure.persistence.entity"
 })
 @EnableJpaRepositories(basePackages = {
     "com.zim.organization.infrastructure.persistence.repository",
-    "com.zim.identity.infrastructure.persistence.repository"
+    "com.zim.identity.infrastructure.persistence.repository",
+    "com.zim.catalog.infrastructure.persistence.repository"
 })
 @Import({
     OrganizationConfiguration.class,
@@ -41,6 +46,9 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
     UserController.class,
     IdentityApiExceptionHandler.class,
     ApiExceptionHandler.class,
+    CatalogConfiguration.class,
+    ProductController.class,
+    CatalogApiExceptionHandler.class,
     WebSharedConfiguration.class
 })
 public class QuineApplication {

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "606c13be-547c-4acd-b383-a9c2d7db439d",
     "name": "quine-erp — Organization API",
-    "description": "Test data and assertions for every endpoint: organization, users and platform administration.\n\n**Run the whole collection in order** (Collection Runner or newman). Each request stores the ids that later requests need.\n\n**Authentication:** every request but registration carries a Keycloak token. The collection gets them from the dev realms (password grant, dev-only clients). The tenant, stores and role come from the database, never from a header.\n\n**Run it** against `docker compose up`, giving the platform admin password you exported:\n`newman run docs/postman/quine-erp-organization.postman_collection.json -e docs/postman/quine-erp-local.postman_environment.json --env-var platformAdminPassword=\"$QUINE_PLATFORM_ADMIN_PASSWORD\"`\n\nThrowaway owner and member passwords are generated at each run, so none is stored in this file.\n\nClients must branch on `code` only. `message` is developer-facing English (T5f).",
+    "description": "Test data and assertions for every endpoint: organization, users, platform administration and catalog.\n\n**Run the whole collection in order** (Collection Runner or newman). Each request stores the ids that later requests need.\n\n**Authentication:** every request but registration carries a Keycloak token. The collection gets them from the dev realms (password grant, dev-only clients). The tenant, stores and role come from the database, never from a header.\n\n**Run it** against `docker compose up`, giving the platform admin password you exported:\n`newman run docs/postman/quine-erp-organization.postman_collection.json -e docs/postman/quine-erp-local.postman_environment.json --env-var platformAdminPassword=\"$QUINE_PLATFORM_ADMIN_PASSWORD\"`\n\nThrowaway owner and member passwords are generated at each run, so none is stored in this file.\n\nClients must branch on `code` only. `message` is developer-facing English (T5f).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -3905,6 +3905,527 @@
           }
         }
       ]
+    },
+    {
+      "name": "10. Catalog — products",
+      "item": [
+        {
+          "name": "Register another tenant → 201",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"ownerEmailC\", \"catalog-\" + Date.now() + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"orgC\", pm.response.json().organizationId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/organizations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"organizationName\": \"Catalog\", \"legalName\": \"Catalog SARL {{runSuffix}}\", \"currencyCode\": \"XOF\", \"headquartersCode\": \"HQ-1\", \"headquartersName\": \"Siege\", \"ownerEmail\": \"{{ownerEmailC}}\", \"ownerPassword\": \"{{ownerPassword}}\"}"
+            }
+          }
+        },
+        {
+          "name": "Owner C token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"tokenC\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/quine/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "quine-dev-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "{{ownerEmailC}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ownerPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Pending organization has no catalog → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is ORGANIZATION_PENDING_VALIDATION\", () => pm.expect(pm.response.json().code).to.eql(\"ORGANIZATION_PENDING_VALIDATION\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenC}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products"
+          }
+        },
+        {
+          "name": "Platform admin token (catalog)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"adminToken\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/quine-platform/protocol/openid-connect/token",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "quine-platform-dev-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "{{platformAdminEmail}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{platformAdminPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Activate it → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/platform/organizations/{{orgC}}/activation"
+          }
+        },
+        {
+          "name": "Create a product → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"SKU normalised, active, no tenant id\", () => { const body = pm.response.json(); pm.expect(body.sku).to.eql((\"ciment-\" + pm.collectionVariables.get(\"runSuffix\")).toUpperCase()); pm.expect(body.status).to.eql(\"ACTIVE\"); pm.expect(body).not.to.have.property(\"tenantId\"); });",
+                  "pm.collectionVariables.set(\"productId\", pm.response.json().productId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\":\" ciment-{{runSuffix}} \",\"name\":\"Ciment 50 kg\",\"unit\":\"BAG\"}"
+            }
+          }
+        },
+        {
+          "name": "Same SKU again → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is PRODUCT_SKU_ALREADY_EXISTS\", () => pm.expect(pm.response.json().code).to.eql(\"PRODUCT_SKU_ALREADY_EXISTS\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\":\" ciment-{{runSuffix}} \",\"name\":\"Ciment 50 kg\",\"unit\":\"BAG\"}"
+            }
+          }
+        },
+        {
+          "name": "Same SKU in another tenant → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenC}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\":\" ciment-{{runSuffix}} \",\"name\":\"Ciment 50 kg\",\"unit\":\"BAG\"}"
+            }
+          }
+        },
+        {
+          "name": "Malformed SKU → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"code is INVALID_SKU\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_SKU\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\":\"A B\",\"name\":\"n\",\"unit\":\"BAG\"}"
+            }
+          }
+        },
+        {
+          "name": "Unknown unit → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"code is INVALID_UNIT\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_UNIT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sku\":\"X-1\",\"name\":\"n\",\"unit\":\"TONNE\"}"
+            }
+          }
+        },
+        {
+          "name": "Missing fields → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"code is VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "List → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"a page of products\", () => { const body = pm.response.json(); pm.expect(body.items).to.be.an(\"array\").that.is.not.empty; pm.expect(body.totalElements).to.be.at.least(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products?page=0&size=100"
+          }
+        },
+        {
+          "name": "Invalid page size → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"code is VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products?size=101"
+          }
+        },
+        {
+          "name": "Manager reads one product → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Another tenant's product → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"code is PRODUCT_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"PRODUCT_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenC}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Staff has no access → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"code is ACCESS_DENIED\", () => pm.expect(pm.response.json().code).to.eql(\"ACCESS_DENIED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products"
+          }
+        },
+        {
+          "name": "Closed organization → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is ORGANIZATION_CLOSED\", () => pm.expect(pm.response.json().code).to.eql(\"ORGANIZATION_CLOSED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products"
+          }
+        }
+      ]
     }
   ],
   "variable": [
@@ -3978,6 +4499,22 @@
     },
     {
       "key": "refusedOrg",
+      "value": ""
+    },
+    {
+      "key": "ownerEmailC",
+      "value": ""
+    },
+    {
+      "key": "orgC",
+      "value": ""
+    },
+    {
+      "key": "tokenC",
+      "value": ""
+    },
+    {
+      "key": "productId",
       "value": ""
     }
   ]

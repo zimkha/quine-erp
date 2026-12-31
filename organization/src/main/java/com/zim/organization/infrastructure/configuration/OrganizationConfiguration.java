@@ -17,7 +17,7 @@ import com.zim.organization.application.handler.AddStoreHandler;
 import com.zim.organization.application.handler.ChangeHeadquartersHandler;
 import com.zim.organization.application.handler.CloseOrganizationHandler;
 import com.zim.organization.application.handler.DeactivateStoreHandler;
-import com.zim.organization.application.handler.CheckTenantCanManageUsersHandler;
+import com.zim.organization.application.handler.CheckTenantIsActiveHandler;
 import com.zim.organization.application.handler.FindTenantStoresHandler;
 import com.zim.organization.application.handler.ListPlatformOrganizationsHandler;
 import com.zim.organization.application.port.TenantStatusReader;
@@ -217,12 +217,12 @@ public class OrganizationConfiguration {
   }
 
   @Bean
-  CheckTenantCanManageUsersHandler checkTenantCanManageUsersHandler(
+  CheckTenantIsActiveHandler checkTenantIsActiveHandler(
       TenantStatusReader tenantStatusReader,
       PlatformTransactionManager transactionManager
   ) {
     return transactional(
-        new CheckTenantCanManageUsersHandler(tenantStatusReader),
+        new CheckTenantIsActiveHandler(tenantStatusReader),
         transactionManager
     );
   }

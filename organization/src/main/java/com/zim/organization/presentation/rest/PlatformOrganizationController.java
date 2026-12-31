@@ -23,7 +23,8 @@ import com.zim.organization.application.handler.ListPlatformOrganizationsHandler
 import com.zim.organization.application.handler.PlatformActivateOrganizationHandler;
 import com.zim.organization.application.result.ActivateOrganizationResult;
 import com.zim.organization.domain.model.OrganizationStatus;
-import com.zim.organization.presentation.rest.exception.InvalidQueryParameterException;
+import com.zim.shared.web.InvalidQueryParameterException;
+import com.zim.shared.web.QueryParameters;
 import com.zim.organization.presentation.rest.response.ActivateOrganizationResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -104,8 +105,8 @@ public class PlatformOrganizationController {
     return PlatformOrganizationListResponse.from(list.handle(
         status,
         query,
-        integer("page", page, 0, MAX_PAGE),
-        integer("size", size, 1, MAX_SIZE)
+        QueryParameters.integer("page", page, 0, MAX_PAGE),
+        QueryParameters.integer("size", size, 1, MAX_SIZE)
     ));
   }
 
@@ -184,18 +185,5 @@ public class PlatformOrganizationController {
       throw new InvalidQueryParameterException(
           "reason: must be readable text");
     }
-  }
-
-  private static int integer(String name, String value, int min, int max) {
-    try {
-      int number = Integer.parseInt(value);
-      if (number >= min && number <= max) {
-        return number;
-      }
-    } catch (NumberFormatException ignored) {
-      // Same answer as out of range.
-    }
-    throw new InvalidQueryParameterException(
-        name + ": must be between " + min + " and " + max);
   }
 }
