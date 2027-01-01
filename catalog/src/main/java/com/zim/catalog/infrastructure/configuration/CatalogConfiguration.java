@@ -3,22 +3,28 @@ package com.zim.catalog.infrastructure.configuration;
 import com.zim.catalog.application.handler.CreateProductHandler;
 import com.zim.catalog.application.handler.DeactivateProductHandler;
 import com.zim.catalog.application.handler.GetProductHandler;
+import com.zim.catalog.application.handler.ImportProductsHandler;
 import com.zim.catalog.application.handler.ListProductsHandler;
+import com.zim.catalog.application.handler.PreviewProductImportHandler;
 import com.zim.catalog.application.handler.ReactivateProductHandler;
 import com.zim.catalog.application.handler.UpdateProductHandler;
+import com.zim.catalog.application.importing.ProductImportValidator;
 import com.zim.catalog.application.port.ClockProvider;
 import com.zim.catalog.application.port.DomainEventPublisher;
 import com.zim.catalog.application.port.EventIdGenerator;
+import com.zim.catalog.application.port.ProductFileReader;
 import com.zim.catalog.application.port.ProductIdGenerator;
 import com.zim.catalog.application.port.ProductReader;
 import com.zim.catalog.application.port.TenantActivity;
 import com.zim.catalog.domain.repository.ProductRepository;
 import com.zim.catalog.domain.valueobject.ProductId;
 import com.zim.catalog.infrastructure.event.SpringDomainEventPublisher;
+import com.zim.catalog.infrastructure.file.CsvProductFileReader;
 import com.zim.catalog.infrastructure.persistence.adapteur.ProductReaderAdapter;
 import com.zim.catalog.infrastructure.persistence.adapteur.ProductRepositoryAdapter;
 import com.zim.catalog.infrastructure.persistence.mapper.ProductPersistenceMapper;
 import com.zim.catalog.infrastructure.persistence.repository.SpringDataProductRepository;
+import jakarta.persistence.EntityManager;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -48,9 +54,10 @@ public class CatalogConfiguration {
 
   @Bean
   ProductRepository productRepository(
-      SpringDataProductRepository repository, ProductPersistenceMapper mapper
+      SpringDataProductRepository repository, ProductPersistenceMapper mapper,
+      EntityManager entityManager
   ) {
-    return new ProductRepositoryAdapter(repository, mapper);
+    return new ProductRepositoryAdapter(repository, mapper, entityManager);
   }
 
   @Bean
@@ -170,6 +177,53 @@ public class CatalogConfiguration {
   ) {
     return transactional(
         new ReactivateProductHandler(productRepository, tenantActivity,
+            catalogEventIdGenerator, catalogClockProvider,
+            catalogDomainEventPublisher),
+        transactionManager);
+  }
+
+  @Bean
+  ProductFileReader productFileReader() {
+    return new CsvProductFileReader();
+  }
+
+  @Bean
+  ProductImportValidator productImportValidator() {
+    return new ProductImportValidator();
+  }
+
+  @Bean
+  PreviewProductImportHandler previewProductImportHandler(
+      ProductFileReader productFileReader,
+      ProductImportValidator productImportValidator,
+      ProductRepository productRepository,
+      TenantActivity tenantActivity,
+      PlatformTransactionManager transactionManager
+  ) {
+    DefaultTransactionAttribute readOnly = new DefaultTransactionAttribute();
+    readOnly.setReadOnly(true);
+    return transactional(
+        new PreviewProductImportHandler(productFileReader,
+            productImportValidator, productRepository, tenantActivity),
+        transactionManager,
+        readOnly);
+  }
+
+  @Bean
+  ImportProductsHandler importProductsHandler(
+      ProductFileReader productFileReader,
+      ProductImportValidator productImportValidator,
+      ProductRepository productRepository,
+      TenantActivity tenantActivity,
+      ProductIdGenerator productIdGenerator,
+      EventIdGenerator catalogEventIdGenerator,
+      ClockProvider catalogClockProvider,
+      DomainEventPublisher catalogDomainEventPublisher,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new ImportProductsHandler(productFileReader, productImportValidator,
+            productRepository, tenantActivity, productIdGenerator,
             catalogEventIdGenerator, catalogClockProvider,
             catalogDomainEventPublisher),
         transactionManager);

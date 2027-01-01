@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,6 +19,11 @@ public interface SpringDataProductRepository
   Optional<ProductEntity> findByIdAndTenantId(UUID id, UUID tenantId);
 
   boolean existsByTenantIdAndSku(UUID tenantId, String sku);
+
+  @Query("select p.sku from ProductEntity p "
+      + "where p.tenantId = :tenantId and p.sku in :skus")
+  List<String> findSkus(
+      @Param("tenantId") UUID tenantId, @Param("skus") Collection<String> skus);
 
   Page<ProductEntity> findByTenantIdAndStatusIn(
       UUID tenantId, Collection<String> statuses, Pageable pageable);

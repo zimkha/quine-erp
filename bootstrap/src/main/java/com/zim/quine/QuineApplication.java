@@ -2,14 +2,15 @@ package com.zim.quine;
 
 import com.zim.catalog.infrastructure.configuration.CatalogConfiguration;
 import com.zim.catalog.presentation.rest.ProductController;
+import com.zim.catalog.presentation.rest.ProductImportController;
 import com.zim.catalog.presentation.rest.exception.CatalogApiExceptionHandler;
-import com.zim.organization.presentation.rest.OwnOrganizationController;
 import com.zim.identity.infrastructure.configuration.IdentityConfiguration;
 import com.zim.identity.presentation.rest.MeController;
 import com.zim.identity.presentation.rest.UserController;
 import com.zim.identity.presentation.rest.exception.IdentityApiExceptionHandler;
 import com.zim.organization.infrastructure.configuration.OrganizationConfiguration;
 import com.zim.organization.presentation.rest.OrganizationController;
+import com.zim.organization.presentation.rest.OwnOrganizationController;
 import com.zim.organization.presentation.rest.PlatformOrganizationController;
 import com.zim.organization.presentation.rest.TenantOrganizationController;
 import com.zim.organization.presentation.rest.exception.ApiExceptionHandler;
@@ -48,6 +49,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
     ApiExceptionHandler.class,
     CatalogConfiguration.class,
     ProductController.class,
+    ProductImportController.class,
     CatalogApiExceptionHandler.class,
     WebSharedConfiguration.class
 })

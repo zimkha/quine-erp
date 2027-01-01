@@ -1,4 +1,10 @@
 spring:
+  servlet:
+    multipart:
+      # Apply to every upload; today the only one is the product import.
+      max-file-size: 5MB
+      max-request-size: 6MB
+      file-size-threshold: 5MB   # kept in memory, never written to disk
   datasource:
     url: ${QUINE_DB_URL:jdbc:postgresql://localhost:15432/quine}
     username: ${QUINE_DB_USER:quine}
@@ -29,3 +35,6 @@ quine:
 
 server:
   port: ${QUINE_PORT:18080}
+  tomcat:
+    # So that a client sending too much still receives the 413.
+    max-swallow-size: 20MB

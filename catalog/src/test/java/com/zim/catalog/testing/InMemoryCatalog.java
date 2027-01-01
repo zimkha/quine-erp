@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** The catalog's ports in memory, for handler tests. */
 public class InMemoryCatalog
@@ -35,6 +36,18 @@ public class InMemoryCatalog
   @Override
   public void add(Product product) {
     products.add(product);
+  }
+
+  @Override
+  public void addAll(Collection<Product> added) {
+    products.addAll(added);
+  }
+
+  @Override
+  public Set<Sku> findExistingSkus(TenantId tenantId, Collection<Sku> skus) {
+    return skus.stream()
+        .filter(sku -> existsBySku(tenantId, sku))
+        .collect(Collectors.toSet());
   }
 
   /** A copy, as a database would give: a refused change leaves no trace. */
