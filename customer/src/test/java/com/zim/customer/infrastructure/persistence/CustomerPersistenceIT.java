@@ -75,6 +75,12 @@ class CustomerPersistenceIT extends PostgresIntegrationTest {
         "gros-1", "COMPANY", "Diop SARL", "+221 77 000 00 01",
         "Contact@Diop.sn", "Rue 1", "Thiès", "NINEA-1", "a\nb"));
 
+    assertThat(created).extracting(CustomerResult::code, CustomerResult::type,
+            CustomerResult::name, CustomerResult::phone, CustomerResult::email,
+            CustomerResult::address, CustomerResult::city,
+            CustomerResult::taxIdentifier, CustomerResult::note)
+        .containsExactly("GROS-1", "COMPANY", "Diop SARL", "+221770000001",
+            "contact@diop.sn", "Rue 1", "Thiès", "NINEA-1", "a\nb");
     var found = repository
         .findById(tenant, new CustomerId(created.customerId())).orElseThrow();
     assertThat(CustomerResult.from(found)).isEqualTo(created);

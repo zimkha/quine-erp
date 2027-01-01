@@ -28,10 +28,10 @@ public final class QueryParameters {
 
   /** Same rules for any free-text parameter. */
   public static String text(String name, String value, int max) {
-    if (value == null || value.isBlank()) {
+    String text = value == null ? "" : trim(value);
+    if (text.isEmpty()) {
       return null;
     }
-    String text = value.strip();
     if (text.chars().anyMatch(Character::isISOControl)) {
       throw new InvalidQueryParameterException(name + ": must be readable text");
     }
@@ -40,5 +40,23 @@ public final class QueryParameters {
           name + ": must be at most " + max + " characters");
     }
     return text;
+  }
+
+  /** Unbreakable spaces too: a pasted value often ends with one. */
+  private static String trim(String value) {
+    int start = 0;
+    int end = value.length();
+    while (start < end && isSpace(value.charAt(start))) {
+      start++;
+    }
+    while (end > start && isSpace(value.charAt(end - 1))) {
+      end--;
+    }
+    return value.substring(start, end);
+  }
+
+  private static boolean isSpace(char character) {
+    return Character.isWhitespace(character)
+        || Character.isSpaceChar(character);
   }
 }

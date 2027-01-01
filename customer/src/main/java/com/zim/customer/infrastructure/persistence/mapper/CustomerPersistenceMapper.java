@@ -14,19 +14,30 @@ import com.zim.customer.domain.valueobject.EmailAddress;
 import com.zim.customer.domain.valueobject.PhoneNumber;
 import com.zim.customer.domain.valueobject.TaxIdentifier;
 import com.zim.customer.infrastructure.persistence.entity.CustomerEntity;
-import com.zim.customer.application.result.CustomerResult;
 import com.zim.shared.actor.ActorId;
 import com.zim.shared.domain.TenantId;
 
 public class CustomerPersistenceMapper {
 
+  /** From the aggregate, never from an output that may be masked one day. */
   public CustomerEntity toEntity(Customer customer) {
-    CustomerResult values = CustomerResult.from(customer);
+    CustomerDetails details = customer.details();
     return new CustomerEntity(
-        values.customerId(), customer.tenantId().value(), values.code(),
-        values.type(), values.name(), values.phone(), values.email(),
-        values.address(), values.city(), values.taxIdentifier(), values.note(),
-        values.status(), values.createdAt(), customer.createdBy().value());
+        customer.id().value(),
+        customer.tenantId().value(),
+        customer.code().value(),
+        details.type().name(),
+        details.name().value(),
+        details.phone() == null ? null : details.phone().value(),
+        details.email() == null ? null : details.email().value(),
+        details.address() == null ? null : details.address().value(),
+        details.city() == null ? null : details.city().value(),
+        details.taxIdentifier() == null
+            ? null : details.taxIdentifier().value(),
+        details.note() == null ? null : details.note().value(),
+        customer.status().name(),
+        customer.createdAt(),
+        customer.createdBy().value());
   }
 
   public Customer toDomain(CustomerEntity entity) {

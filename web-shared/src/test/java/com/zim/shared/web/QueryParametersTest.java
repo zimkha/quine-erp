@@ -22,6 +22,13 @@ class QueryParametersTest {
   }
 
   @Test
+  void shouldStripUnbreakableSpaces() {
+    assertThat(QueryParameters.text("\u00a0diop\u202f\u2007")).isEqualTo("diop");
+    assertThat(QueryParameters.text("\u00a0")).isNull();
+    assertThat(QueryParameters.text("a\u00a0b")).isEqualTo("a\u00a0b");
+  }
+
+  @Test
   void shouldRefuseUnreadableOrTooLongText() {
     assertThatThrownBy(() -> QueryParameters.text("a\u0000b"))
         .isInstanceOf(InvalidQueryParameterException.class)

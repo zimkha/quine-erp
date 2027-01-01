@@ -96,6 +96,32 @@ class CustomerControllerTest {
     assertThat(command.getValue().actorId()).isEqualTo(actor);
   }
 
+  /** The response is built from strings in a row: each one is checked. */
+  @Test
+  void shouldAnswerEveryFieldUnderItsOwnName() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(getCustomer.handle(any())).thenReturn(new CustomerResult(id,
+        "GROS-1", "COMPANY", "Diop SARL", "+221770000001", "a@diop.sn",
+        "Rue 1", "Thiès", "NINEA-1", "Note", "INACTIVE",
+        Instant.parse("2027-01-01T10:00:00Z"), 7));
+
+    mockMvc.perform(get("/api/customers/" + id))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.customerId").value(id.toString()))
+        .andExpect(jsonPath("$.code").value("GROS-1"))
+        .andExpect(jsonPath("$.type").value("COMPANY"))
+        .andExpect(jsonPath("$.name").value("Diop SARL"))
+        .andExpect(jsonPath("$.phone").value("+221770000001"))
+        .andExpect(jsonPath("$.email").value("a@diop.sn"))
+        .andExpect(jsonPath("$.address").value("Rue 1"))
+        .andExpect(jsonPath("$.city").value("Thiès"))
+        .andExpect(jsonPath("$.taxIdentifier").value("NINEA-1"))
+        .andExpect(jsonPath("$.note").value("Note"))
+        .andExpect(jsonPath("$.status").value("INACTIVE"))
+        .andExpect(jsonPath("$.createdAt").value("2027-01-01T10:00:00Z"))
+        .andExpect(jsonPath("$.version").value(7));
+  }
+
   @Test
   void shouldRefuseMissingOrTooLongFields() throws Exception {
     for (String body : new String[] {"{}", "{\"name\":\" \"}", "not json",
