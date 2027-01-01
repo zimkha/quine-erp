@@ -1,14 +1,21 @@
 package com.zim.customer.presentation.rest;
 
 import com.zim.customer.application.command.CreateCustomerCommand;
+import com.zim.customer.application.command.DeactivateCustomerCommand;
+import com.zim.customer.application.command.ReactivateCustomerCommand;
+import com.zim.customer.application.command.UpdateCustomerCommand;
 import com.zim.customer.application.handler.CreateCustomerHandler;
+import com.zim.customer.application.handler.DeactivateCustomerHandler;
 import com.zim.customer.application.handler.GetCustomerHandler;
 import com.zim.customer.application.handler.ListCustomersHandler;
+import com.zim.customer.application.handler.ReactivateCustomerHandler;
+import com.zim.customer.application.handler.UpdateCustomerHandler;
 import com.zim.customer.application.query.GetCustomerQuery;
 import com.zim.customer.application.query.ListCustomersQuery;
 import com.zim.customer.domain.model.CustomerStatus;
 import com.zim.customer.domain.model.CustomerType;
 import com.zim.customer.presentation.rest.request.CreateCustomerRequest;
+import com.zim.customer.presentation.rest.request.UpdateCustomerRequest;
 import com.zim.customer.presentation.rest.response.CustomerListResponse;
 import com.zim.customer.presentation.rest.response.CustomerResponse;
 import com.zim.shared.actor.CurrentActorProvider;
@@ -20,6 +27,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -42,6 +50,9 @@ public class CustomerController {
   private final CreateCustomerHandler create;
   private final GetCustomerHandler get;
   private final ListCustomersHandler list;
+  private final UpdateCustomerHandler update;
+  private final DeactivateCustomerHandler deactivate;
+  private final ReactivateCustomerHandler reactivate;
   private final CurrentTenantProvider currentTenant;
   private final CurrentActorProvider currentActor;
 
@@ -49,12 +60,18 @@ public class CustomerController {
       CreateCustomerHandler create,
       GetCustomerHandler get,
       ListCustomersHandler list,
+      UpdateCustomerHandler update,
+      DeactivateCustomerHandler deactivate,
+      ReactivateCustomerHandler reactivate,
       CurrentTenantProvider currentTenant,
       CurrentActorProvider currentActor
   ) {
     this.create = Objects.requireNonNull(create);
     this.get = Objects.requireNonNull(get);
     this.list = Objects.requireNonNull(list);
+    this.update = Objects.requireNonNull(update);
+    this.deactivate = Objects.requireNonNull(deactivate);
+    this.reactivate = Objects.requireNonNull(reactivate);
     this.currentTenant = Objects.requireNonNull(currentTenant);
     this.currentActor = Objects.requireNonNull(currentActor);
   }
@@ -94,6 +111,36 @@ public class CustomerController {
   public CustomerResponse get(@PathVariable("customerId") UUID customerId) {
     return CustomerResponse.from(get.handle(
         new GetCustomerQuery(currentTenant.currentTenant(), customerId)));
+  }
+
+  @PutMapping("/{customerId}")
+  public CustomerResponse update(
+      @PathVariable("customerId") UUID customerId,
+      @Valid @RequestBody UpdateCustomerRequest request
+  ) {
+    return CustomerResponse.from(update.handle(new UpdateCustomerCommand(
+        currentTenant.currentTenant(), currentActor.currentActor(), customerId,
+        request.type(), request.name(), request.phone(), request.email(),
+        request.address(), request.city(), request.taxIdentifier(),
+        request.note(), request.version())));
+  }
+
+  @PostMapping("/{customerId}/deactivation")
+  public CustomerResponse deactivate(
+      @PathVariable("customerId") UUID customerId
+  ) {
+    return CustomerResponse.from(deactivate.handle(new DeactivateCustomerCommand(
+        currentTenant.currentTenant(), currentActor.currentActor(),
+        customerId)));
+  }
+
+  @PostMapping("/{customerId}/reactivation")
+  public CustomerResponse reactivate(
+      @PathVariable("customerId") UUID customerId
+  ) {
+    return CustomerResponse.from(reactivate.handle(new ReactivateCustomerCommand(
+        currentTenant.currentTenant(), currentActor.currentActor(),
+        customerId)));
   }
 
   private static <E extends Enum<E>> E value(String name, String value, E[] all) {

@@ -21,6 +21,12 @@ public record CustomerResponse(
     long version
 ) {
 
+  /** Spring MVC writes responses to its debug logs. */
+  @Override
+  public String toString() {
+    return "CustomerResponse[customerId=" + customerId + "]";
+  }
+
   public static CustomerResponse from(CustomerResult customer) {
     return new CustomerResponse(
         customer.customerId(), customer.code(), customer.type(),

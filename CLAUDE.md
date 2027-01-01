@@ -106,6 +106,9 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   `POST`/`GET /api/customers` and `GET /api/customers/{id}` (`OWNER`, `MANAGER`), only while the organization is
   `ACTIVE`. The code is unique per tenant, generated (`CLI-000001`, a prefix users may not type) or entered. The
   phone number requires its country code and is unique per tenant. The list takes `q`, `status`, `type` and `city`.
+  `PUT /api/customers/{id}` replaces the record (an optional field left out is cleared; `type` and `version` are
+  required; the code never changes), `POST .../deactivation` and `.../reactivation`. Who last changed a customer,
+  and when, is stored and not returned.
   Roadmap: `docs/tickets/customer-supplier-overview.md`.
 - The other business modules (`supplier`, `inventory`,
   `purchasing`, `sales`, `cash`, `notification`, `reporting`) are scaffolded (POM only, single

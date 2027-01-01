@@ -7,12 +7,14 @@ import com.zim.customer.domain.rule.CustomerPhoneMustBeUniqueRule;
 import com.zim.customer.domain.valueobject.CustomerCode;
 import com.zim.customer.domain.valueobject.CustomerId;
 import com.zim.customer.domain.valueobject.PhoneNumber;
+import com.zim.customer.infrastructure.persistence.entity.CustomerEntity;
 import com.zim.customer.infrastructure.persistence.mapper.CustomerPersistenceMapper;
 import com.zim.customer.infrastructure.persistence.repository.SpringDataCustomerRepository;
 import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.TenantId;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -31,20 +33,21 @@ public class CustomerRepositoryAdapter implements CustomerRepository {
 
   @Override
   public void add(Customer customer) {
-    try {
-      repository.saveAndFlush(mapper.toEntity(customer));
-    } catch (DataIntegrityViolationException exception) {
-      // Two creations at once: the constraint is what decides.
-      if (violates(exception, "uk_customers_tenant_code")) {
-        throw new BusinessRuleViolationException(
-            new CustomerCodeMustBeUniqueRule(true));
-      }
-      if (violates(exception, "uk_customers_tenant_phone")) {
-        throw new BusinessRuleViolationException(
-            new CustomerPhoneMustBeUniqueRule(true));
-      }
-      throw exception;
-    }
+    save(() -> repository.saveAndFlush(mapper.toEntity(customer)));
+  }
+
+  @Override
+  public Customer update(Customer customer) {
+    CustomerEntity entity = repository
+        .findByIdAndTenantId(
+            customer.id().value(), customer.tenantId().value())
+        .filter(found -> found.getVersion() == customer.version())
+        .orElseThrow(() -> new ObjectOptimisticLockingFailureException(
+            CustomerEntity.class, customer.id().value()));
+    entity.apply(mapper.toEntity(customer));
+    // Through the repository, so that Spring translates the failure.
+    save(repository::flush);
+    return mapper.toDomain(entity);
   }
 
   @Override
@@ -62,6 +65,31 @@ public class CustomerRepositoryAdapter implements CustomerRepository {
   @Override
   public boolean existsByPhone(TenantId tenantId, PhoneNumber phone) {
     return repository.existsByTenantIdAndPhone(tenantId.value(), phone.value());
+  }
+
+  @Override
+  public boolean existsByPhoneOnAnotherCustomer(
+      TenantId tenantId, PhoneNumber phone, CustomerId customerId
+  ) {
+    return repository.existsByTenantIdAndPhoneAndIdNot(
+        tenantId.value(), phone.value(), customerId.value());
+  }
+
+  private static void save(Runnable write) {
+    try {
+      write.run();
+    } catch (DataIntegrityViolationException exception) {
+      // Two writes at once: the constraint is what decides.
+      if (violates(exception, "uk_customers_tenant_code")) {
+        throw new BusinessRuleViolationException(
+            new CustomerCodeMustBeUniqueRule(true));
+      }
+      if (violates(exception, "uk_customers_tenant_phone")) {
+        throw new BusinessRuleViolationException(
+            new CustomerPhoneMustBeUniqueRule(true));
+      }
+      throw exception;
+    }
   }
 
   private static boolean violates(

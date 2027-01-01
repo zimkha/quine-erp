@@ -120,6 +120,12 @@ public class SecurityConfiguration {
             .hasAnyRole(OWNER, MANAGER)
             .requestMatchers(HttpMethod.POST, "/api/customers")
             .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.PUT, "/api/customers/*")
+            .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.POST,
+                "/api/customers/*/deactivation",
+                "/api/customers/*/reactivation")
+            .hasAnyRole(OWNER, MANAGER)
             // Closure, users, and anything not listed above.
             .anyRequest().hasRole(OWNER))
         .oauth2ResourceServer(server -> server

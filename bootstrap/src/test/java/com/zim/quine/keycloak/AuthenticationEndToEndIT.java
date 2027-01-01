@@ -230,6 +230,33 @@ class AuthenticationEndToEndIT {
         String.class, customer.get("customerId").asString()))
         .isEqualTo(managerEmail);
 
+    // Change, deactivate and reactivate, by the manager and the owner.
+    String change = "{\"type\":\"COMPANY\",\"name\":\"Awa SARL\",\"version\":0}";
+    refused(403, "ACCESS_DENIED", put(customerPath, staff, change));
+    refused(403, "ACCESS_DENIED",
+        post(customerPath + "/deactivation", staff, ""));
+    refused(403, "ACCESS_DENIED",
+        post(customerPath + "/reactivation", staff, ""));
+    refused(404, "CUSTOMER_NOT_FOUND", put(customerPath, ownerB, change));
+    refused(404, "CUSTOMER_NOT_FOUND",
+        post(customerPath + "/deactivation", ownerB, ""));
+    refused(401, "TENANT_NOT_RESOLVED", put(customerPath, admin, change));
+    assertThat(ok(200, put(customerPath, manager, change))
+        .get("version").asInt()).isEqualTo(1);
+    refused(409, "CONCURRENT_MODIFICATION",
+        put(customerPath, ownerA, change));
+    ok(200, post(customerPath + "/deactivation", manager, ""));
+    refused(409, "CUSTOMER_ALREADY_INACTIVE",
+        post(customerPath + "/deactivation", ownerA, ""));
+    assertThat(ok(200, post(customerPath + "/reactivation", ownerA, ""))
+        .get("version").asInt()).isEqualTo(3);
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT u.email FROM customer.customers c "
+            + "JOIN identity.users u ON u.id = c.updated_by "
+            + "WHERE c.id = ?::uuid",
+        String.class, customer.get("customerId").asString()))
+        .isEqualTo(emailA);
+
     assertThat(storeIds(staff)).containsExactly(second);
     ok(200, get("/api/organization", manager));
     refused(403, "ACCESS_DENIED", get("/api/organization", staff));
@@ -352,6 +379,11 @@ class AuthenticationEndToEndIT {
         String.class, managerEmail);
     refused(409, "ORGANIZATION_SUSPENDED",
         get("/api/customers/" + customerId, ownerA));
+    refused(409, "ORGANIZATION_SUSPENDED", put(
+        "/api/customers/" + customerId, ownerA,
+        "{\"type\":\"COMPANY\",\"name\":\"Late\",\"version\":3}"));
+    refused(409, "ORGANIZATION_SUSPENDED", post(
+        "/api/customers/" + customerId + "/deactivation", ownerA, ""));
     // The accounts stay readable whatever the status.
     ok(200, get("/api/users", ownerA));
     refused(409, "ORGANIZATION_CANNOT_BE_REJECTED",

@@ -4,6 +4,7 @@ import com.zim.customer.domain.model.Customer;
 import com.zim.customer.domain.model.CustomerDetails;
 import com.zim.customer.domain.model.CustomerStatus;
 import com.zim.customer.domain.model.CustomerType;
+import com.zim.customer.domain.model.LastChange;
 import com.zim.customer.domain.valueobject.Address;
 import com.zim.customer.domain.valueobject.City;
 import com.zim.customer.domain.valueobject.CustomerCode;
@@ -37,7 +38,10 @@ public class CustomerPersistenceMapper {
         details.note() == null ? null : details.note().value(),
         customer.status().name(),
         customer.createdAt(),
-        customer.createdBy().value());
+        customer.createdBy().value(),
+        customer.lastChange() == null ? null : customer.lastChange().at(),
+        customer.lastChange() == null
+            ? null : customer.lastChange().by().value());
   }
 
   public Customer toDomain(CustomerEntity entity) {
@@ -54,6 +58,9 @@ public class CustomerPersistenceMapper {
         new CustomerId(entity.getId()), new TenantId(entity.getTenantId()),
         new CustomerCode(entity.getCode()), details,
         CustomerStatus.valueOf(entity.getStatus()), entity.getCreatedAt(),
-        new ActorId(entity.getCreatedBy()), entity.getVersion());
+        new ActorId(entity.getCreatedBy()),
+        entity.getUpdatedAt() == null ? null : new LastChange(
+            entity.getUpdatedAt(), new ActorId(entity.getUpdatedBy())),
+        entity.getVersion());
   }
 }
