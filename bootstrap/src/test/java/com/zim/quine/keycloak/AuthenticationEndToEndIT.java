@@ -410,11 +410,29 @@ class AuthenticationEndToEndIT {
     refused(403, "ACCESS_DENIED", get("/api/products", staff));
     refused(403, "ACCESS_DENIED", get(productPath, staff));
     refused(403, "ACCESS_DENIED", post("/api/products", staff, cement));
+
+    // Change, deactivate, reactivate and search.
+    String change = "{\"name\":\"Ciment CPJ\",\"unit\":\"BAG\",\"version\":0}";
+    refused(403, "ACCESS_DENIED", put(productPath, staff, change));
+    refused(403, "ACCESS_DENIED", post(productPath + "/deactivation", staff, ""));
+    refused(404, "PRODUCT_NOT_FOUND", put(productPath, ownerB, change));
+    assertThat(ok(200, put(productPath, manager, change)).get("version").asInt())
+        .isEqualTo(1);
+    refused(409, "CONCURRENT_MODIFICATION", put(productPath, ownerA, change));
+    ok(200, post(productPath + "/deactivation", manager, ""));
+    refused(409, "PRODUCT_ALREADY_INACTIVE",
+        post(productPath + "/deactivation", ownerA, ""));
+    assertThat(ok(200, get("/api/products?status=INACTIVE&q=cpj", ownerA))
+        .get("totalElements").asInt()).isEqualTo(1);
+    ok(200, post(productPath + "/reactivation", manager, ""));
     refused(401, "TENANT_NOT_RESOLVED", get("/api/products", admin));
 
     ok(200, post("/api/platform/organizations/" + a + "/suspension", admin,
         "{\"reason\":\"test\"}"));
     refused(409, "ORGANIZATION_SUSPENDED", get(productPath, ownerA));
+    refused(409, "ORGANIZATION_SUSPENDED", put(productPath, ownerA, change));
+    refused(409, "ORGANIZATION_SUSPENDED",
+        post(productPath + "/deactivation", ownerA, ""));
     ok(200, post("/api/platform/organizations/" + a + "/reinstatement", admin, ""));
     assertThat(ok(200, get("/api/products", ownerA)).get("totalElements").asInt())
         .isEqualTo(2);

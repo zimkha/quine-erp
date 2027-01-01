@@ -6,6 +6,7 @@ import com.zim.catalog.application.port.TenantActivity;
 import com.zim.catalog.application.result.ProductPage;
 import com.zim.catalog.application.result.ProductResult;
 import com.zim.catalog.domain.model.Product;
+import com.zim.catalog.domain.model.ProductStatus;
 import com.zim.catalog.domain.repository.ProductRepository;
 import com.zim.catalog.domain.valueobject.ProductId;
 import com.zim.catalog.domain.valueobject.Sku;
@@ -36,11 +37,29 @@ public class InMemoryCatalog
     products.add(product);
   }
 
+  /** A copy, as a database would give: a refused change leaves no trace. */
   @Override
   public Optional<Product> findById(TenantId tenantId, ProductId productId) {
     return products.stream()
         .filter(p -> p.tenantId().equals(tenantId) && p.id().equals(productId))
+        .map(p -> copy(p, p.version()))
         .findFirst();
+  }
+
+  @Override
+  public Product update(Product product) {
+    for (int i = 0; i < products.size(); i++) {
+      if (products.get(i).id().equals(product.id())) {
+        products.set(i, copy(product, product.version() + 1));
+        return copy(products.get(i), products.get(i).version());
+      }
+    }
+    throw new IllegalStateException("Unknown product");
+  }
+
+  private static Product copy(Product p, long version) {
+    return Product.reconstitute(p.id(), p.tenantId(), p.sku(), p.name(),
+        p.description(), p.unit(), p.status(), p.createdAt(), version);
   }
 
   @Override
@@ -49,10 +68,16 @@ public class InMemoryCatalog
         .anyMatch(p -> p.tenantId().equals(tenantId) && p.sku().equals(sku));
   }
 
+  /** Plain containment: accent folding belongs to the database. */
   @Override
-  public ProductPage findPage(TenantId tenantId, int page, int size) {
+  public ProductPage findPage(
+      TenantId tenantId, String text, ProductStatus status, int page, int size
+  ) {
     List<ProductResult> all = products.stream()
         .filter(p -> p.tenantId().equals(tenantId))
+        .filter(p -> status == null || p.status() == status)
+        .filter(p -> text == null || p.sku().value().contains(text)
+            || p.name().value().contains(text))
         .sorted(Comparator.comparing(p -> p.sku().value()))
         .map(ProductResult::from)
         .toList();

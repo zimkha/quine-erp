@@ -1,9 +1,19 @@
 package com.zim.catalog.infrastructure.persistence;
 
 import com.zim.catalog.application.command.CreateProductCommand;
+import java.util.concurrent.Callable;
+import org.springframework.dao.OptimisticLockingFailureException;
+import com.zim.catalog.application.command.DeactivateProductCommand;
+import com.zim.catalog.application.command.UpdateProductCommand;
 import com.zim.catalog.application.handler.CreateProductHandler;
+import com.zim.catalog.application.handler.DeactivateProductHandler;
+import com.zim.catalog.application.handler.UpdateProductHandler;
 import com.zim.catalog.application.result.ProductResult;
+import com.zim.catalog.domain.model.Product;
 import com.zim.catalog.domain.valueobject.ProductId;
+import com.zim.catalog.domain.valueobject.ProductName;
+import com.zim.catalog.domain.valueobject.Sku;
+import com.zim.catalog.domain.valueobject.UnitOfMeasure;
 import com.zim.catalog.infrastructure.persistence.adapteur.ProductRepositoryAdapter;
 import com.zim.catalog.infrastructure.persistence.mapper.ProductPersistenceMapper;
 import com.zim.catalog.infrastructure.persistence.repository.SpringDataProductRepository;
@@ -28,6 +38,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** AC-6: two creations of one SKU at once, each in its own transaction. */
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -85,6 +96,161 @@ class ProductConcurrencyIT extends PostgresIntegrationTest {
     } finally {
       executor.shutdownNow();
     }
+  }
+
+  /** AC-7 and K2: both read the same version before either writes. */
+  @Test
+  void shouldLetExactlyOneConcurrentChangeWin() throws Exception {
+    var repository =
+        new ProductRepositoryAdapter(springData, new ProductPersistenceMapper());
+    var transactions = new TransactionTemplate(transactionManager);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    try {
+      for (int round = 0; round < 10; round++) {
+        TenantId tenant = TenantId.generate();
+        ProductId id = new ProductId(UUID.randomUUID());
+        transactions.executeWithoutResult(status -> repository.add(Product.create(
+            id, tenant, new Sku("A"), new ProductName("n"), null,
+            UnitOfMeasure.BAG, UUID.randomUUID(), Instant.now())));
+        CyclicBarrier bothRead = new CyclicBarrier(2);
+        var update = new UpdateProductHandler(repository, ignored -> { },
+            () -> {
+              await(bothRead);
+              return UUID.randomUUID();
+            }, Instant::now, events -> { });
+        var deactivate = new DeactivateProductHandler(repository, ignored -> { },
+            () -> {
+              await(bothRead);
+              return UUID.randomUUID();
+            }, Instant::now, events -> { });
+
+        List<Callable<Object>> calls = List.of(
+            () -> update.handle(new UpdateProductCommand(
+                tenant, id.value(), "changed", null, "BAG", 0)),
+            () -> deactivate.handle(
+                new DeactivateProductCommand(tenant, id.value())));
+        List<Future<Object>> futures = new ArrayList<>();
+        for (Callable<Object> call : calls) {
+          futures.add(executor.submit(() -> {
+            try {
+              return transactions.execute(status -> {
+                try {
+                  return call.call();
+                } catch (RuntimeException exception) {
+                  throw exception;
+                } catch (Exception exception) {
+                  throw new IllegalStateException(exception);
+                }
+              });
+            } catch (RuntimeException exception) {
+              return (Object) exception;
+            }
+          }));
+        }
+        List<Object> outcomes = new ArrayList<>();
+        for (Future<Object> future : futures) {
+          outcomes.add(future.get(30, TimeUnit.SECONDS));
+        }
+
+        assertThat(outcomes).filteredOn(ProductResult.class::isInstance).hasSize(1);
+        assertThat(outcomes)
+            .filteredOn(OptimisticLockingFailureException.class::isInstance)
+            .hasSize(1);
+        assertStoredIs(repository, outcomes, tenant, id);
+      }
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  /** AC-7: two users change the same version; only the winner's values stay. */
+  @Test
+  void shouldKeepTheWinnersValuesOfTwoConcurrentUpdates() throws Exception {
+    var repository =
+        new ProductRepositoryAdapter(springData, new ProductPersistenceMapper());
+    var transactions = new TransactionTemplate(transactionManager);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    try {
+      for (int round = 0; round < 10; round++) {
+        TenantId tenant = TenantId.generate();
+        ProductId id = new ProductId(UUID.randomUUID());
+        transactions.executeWithoutResult(status -> repository.add(Product.create(
+            id, tenant, new Sku("A"), new ProductName("n"), null,
+            UnitOfMeasure.BAG, UUID.randomUUID(), Instant.now())));
+        CyclicBarrier bothRead = new CyclicBarrier(2);
+        var update = new UpdateProductHandler(repository, ignored -> { },
+            () -> {
+              await(bothRead);
+              return UUID.randomUUID();
+            }, Instant::now, events -> { });
+
+        List<Future<Object>> futures = new ArrayList<>();
+        for (String name : List.of("first", "second")) {
+          futures.add(executor.submit(() -> {
+            try {
+              return transactions.execute(status -> update.handle(
+                  new UpdateProductCommand(
+                      tenant, id.value(), name, null, "BAG", 0)));
+            } catch (RuntimeException exception) {
+              return (Object) exception;
+            }
+          }));
+        }
+        List<Object> outcomes = new ArrayList<>();
+        for (Future<Object> future : futures) {
+          outcomes.add(future.get(30, TimeUnit.SECONDS));
+        }
+
+        assertThat(outcomes).filteredOn(ProductResult.class::isInstance).hasSize(1);
+        assertThat(outcomes)
+            .filteredOn(OptimisticLockingFailureException.class::isInstance)
+            .hasSize(1);
+        assertStoredIs(repository, outcomes, tenant, id);
+      }
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  /** A version read before a deactivation is stale after it. */
+  @Test
+  void shouldRefuseAVersionReadBeforeADeactivation() {
+    var repository =
+        new ProductRepositoryAdapter(springData, new ProductPersistenceMapper());
+    var transactions = new TransactionTemplate(transactionManager);
+    TenantId tenant = TenantId.generate();
+    ProductId id = new ProductId(UUID.randomUUID());
+    transactions.executeWithoutResult(status -> repository.add(Product.create(
+        id, tenant, new Sku("A"), new ProductName("n"), null,
+        UnitOfMeasure.BAG, UUID.randomUUID(), Instant.now())));
+    var deactivate = new DeactivateProductHandler(repository, ignored -> { },
+        UUID::randomUUID, Instant::now, events -> { });
+    var update = new UpdateProductHandler(repository, ignored -> { },
+        UUID::randomUUID, Instant::now, events -> { });
+    transactions.executeWithoutResult(status -> deactivate.handle(
+        new DeactivateProductCommand(tenant, id.value())));
+
+    assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
+        update.handle(new UpdateProductCommand(
+            tenant, id.value(), "late", null, "BAG", 0))))
+        .extracting("code").isEqualTo("CONCURRENT_MODIFICATION");
+    assertThat(repository.findById(tenant, id).orElseThrow().name().value())
+        .isEqualTo("n");
+  }
+
+  /** The stored row is exactly what the winner was answered. */
+  private static void assertStoredIs(
+      ProductRepositoryAdapter repository, List<Object> outcomes,
+      TenantId tenant, ProductId id
+  ) {
+    ProductResult winner = outcomes.stream()
+        .filter(ProductResult.class::isInstance)
+        .map(ProductResult.class::cast)
+        .findFirst().orElseThrow();
+    Product stored = repository.findById(tenant, id).orElseThrow();
+    assertThat(stored.name().value()).isEqualTo(winner.name());
+    assertThat(stored.status().name()).isEqualTo(winner.status());
+    assertThat(stored.version()).isEqualTo(1);
   }
 
   private static void await(CyclicBarrier barrier) {

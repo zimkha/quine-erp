@@ -12,7 +12,8 @@ public record ProductResult(
     String description,
     String unit,
     String status,
-    Instant createdAt
+    Instant createdAt,
+    long version
 ) {
 
   public static ProductResult from(Product product) {
@@ -23,6 +24,7 @@ public record ProductResult(
         product.description() == null ? null : product.description().value(),
         product.unit().name(),
         product.status().name(),
-        product.createdAt());
+        product.createdAt(),
+        product.version());
   }
 }

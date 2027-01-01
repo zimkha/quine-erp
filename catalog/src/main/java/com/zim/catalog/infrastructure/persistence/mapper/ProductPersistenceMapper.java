@@ -33,6 +33,7 @@ public class ProductPersistenceMapper {
         ProductDescription.ofNullable(entity.getDescription()),
         UnitOfMeasure.parse(entity.getUnit()),
         ProductStatus.valueOf(entity.getStatus()),
-        entity.getCreatedAt());
+        entity.getCreatedAt(),
+        entity.getVersion());
   }
 }

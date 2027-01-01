@@ -57,6 +57,18 @@ public class ProductEntity {
     this.createdAt = createdAt;
   }
 
+  /** What may change after creation. */
+  public void apply(String name, String description, String unit, String status) {
+    this.name = name;
+    this.description = description;
+    this.unit = unit;
+    this.status = status;
+  }
+
+  public Long getVersion() {
+    return version;
+  }
+
   public UUID getId() {
     return id;
   }

@@ -1,13 +1,19 @@
 package com.zim.catalog.presentation.rest;
 
+import com.zim.catalog.application.command.CreateProductCommand;
+import com.zim.catalog.application.command.UpdateProductCommand;
 import com.zim.catalog.application.exception.ProductNotFoundException;
 import com.zim.catalog.application.handler.CreateProductHandler;
+import com.zim.catalog.application.handler.DeactivateProductHandler;
 import com.zim.catalog.application.handler.GetProductHandler;
 import com.zim.catalog.application.handler.ListProductsHandler;
-import com.zim.catalog.application.command.CreateProductCommand;
+import com.zim.catalog.application.handler.ReactivateProductHandler;
+import com.zim.catalog.application.handler.UpdateProductHandler;
 import com.zim.catalog.application.query.ListProductsQuery;
 import com.zim.catalog.application.result.ProductPage;
 import com.zim.catalog.application.result.ProductResult;
+import com.zim.catalog.domain.model.ProductStatus;
+import com.zim.catalog.domain.rule.ProductMustNotBeAlreadyInactiveRule;
 import com.zim.catalog.domain.rule.ProductSkuMustBeUniqueRule;
 import com.zim.catalog.domain.valueobject.UnitOfMeasure;
 import com.zim.catalog.presentation.rest.exception.CatalogApiExceptionHandler;
@@ -41,6 +47,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -67,10 +74,17 @@ class ProductControllerTest {
   @MockitoBean
   CurrentTenantProvider currentTenant;
 
+  @MockitoBean
+  UpdateProductHandler update;
+  @MockitoBean
+  DeactivateProductHandler deactivate;
+  @MockitoBean
+  ReactivateProductHandler reactivate;
+
   private final TenantId tenant = TenantId.generate();
   private final ProductResult product = new ProductResult(UUID.randomUUID(),
       "SKU-1", "Ciment", null, "BAG", "ACTIVE",
-      Instant.parse("2026-12-31T10:00:00Z"));
+      Instant.parse("2026-12-31T10:00:00Z"), 0);
 
   @BeforeEach
   void setUp() {
@@ -85,7 +99,7 @@ class ProductControllerTest {
         + "\"tenantId\":\"" + UUID.randomUUID() + "\",\"status\":\"INACTIVE\","
         + "\"productId\":\"" + UUID.randomUUID() + "\"}")
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.length()").value(7))
+        .andExpect(jsonPath("$.length()").value(8))
         .andExpect(jsonPath("$.productId").value(product.productId().toString()))
         .andExpect(jsonPath("$.status").value("ACTIVE"))
         .andExpect(jsonPath("$.description").isEmpty())
@@ -129,7 +143,7 @@ class ProductControllerTest {
 
   @Test
   void shouldPageWithDefaultsAndRefuseBadParameters() throws Exception {
-    when(list.handle(new ListProductsQuery(tenant, 0, 20)))
+    when(list.handle(new ListProductsQuery(tenant, null, null, 0, 20)))
         .thenReturn(new ProductPage(List.of(product), 0, 20, 1));
 
     mockMvc.perform(get("/api/products").header("X-Store-Id", "ignored"))
@@ -164,7 +178,7 @@ class ProductControllerTest {
         .andExpect(jsonPath("$.message").value("page: must be between 0 and 1000000"));
     mockMvc.perform(get("/api/products?size=101"))
         .andExpect(jsonPath("$.message").value("size: must be between 1 and 100"));
-    when(list.handle(new ListProductsQuery(tenant, 1_000_000, 100)))
+    when(list.handle(new ListProductsQuery(tenant, null, null, 1_000_000, 100)))
         .thenReturn(new ProductPage(List.of(), 1_000_000, 100, 0));
     mockMvc.perform(get("/api/products?page=1000000&size=100"))
         .andExpect(status().isOk());
@@ -204,6 +218,87 @@ class ProductControllerTest {
     mockMvc.perform(get("/api/products/" + UUID.randomUUID()))
         .andExpect(status().isUnauthorized());
     verifyNoInteractions(create, list, getProduct);
+  }
+
+  @Test
+  void shouldUpdateWithTheReadVersionAndIgnoreTheRest() throws Exception {
+    when(update.handle(any())).thenReturn(product);
+    UUID id = UUID.randomUUID();
+
+    change(id, "{\"name\":\"Fer\",\"unit\":\"BAG\",\"version\":3,"
+        + "\"sku\":\"OTHER\",\"status\":\"INACTIVE\"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.version").value(0));
+
+    verify(update).handle(
+        new UpdateProductCommand(tenant, id, "Fer", null, "BAG", 3));
+  }
+
+  @Test
+  void shouldRequireTheVersionAndTheName() throws Exception {
+    change(UUID.randomUUID(), "{\"unit\":\"BAG\"}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message")
+            .value("name: must not be blank; version: must not be null"));
+    verifyNoInteractions(update);
+  }
+
+  @Test
+  void shouldRouteTheActionsAndMapTheirRefusals() throws Exception {
+    when(deactivate.handle(any())).thenReturn(product);
+    when(reactivate.handle(any())).thenThrow(new ProductNotFoundException());
+    String base = "/api/products/" + UUID.randomUUID();
+
+    mockMvc.perform(post(base + "/deactivation")).andExpect(status().isOk());
+    mockMvc.perform(post(base + "/reactivation"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"));
+    doThrow(new BusinessRuleViolationException(
+        new ProductMustNotBeAlreadyInactiveRule(ProductStatus.INACTIVE)))
+        .when(deactivate).handle(any());
+    mockMvc.perform(post(base + "/deactivation"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("PRODUCT_ALREADY_INACTIVE"));
+  }
+
+  @Test
+  void shouldAnswer404ForAnUnknownProductOnUpdateAndDeactivation() throws Exception {
+    when(update.handle(any())).thenThrow(new ProductNotFoundException());
+    when(deactivate.handle(any())).thenThrow(new ProductNotFoundException());
+    UUID id = UUID.randomUUID();
+
+    change(id, "{\"name\":\"Fer\",\"unit\":\"BAG\",\"version\":0}")
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("PRODUCT_NOT_FOUND"));
+    mockMvc.perform(post("/api/products/" + id + "/deactivation"))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void shouldPassTheSearchAndRefuseBadFilters() throws Exception {
+    when(list.handle(new ListProductsQuery(
+        tenant, "béton", ProductStatus.ACTIVE, 0, 20)))
+        .thenReturn(new ProductPage(List.of(product), 0, 20, 1));
+
+    mockMvc.perform(get("/api/products")
+            .queryParam("q", "  béton ").queryParam("status", "ACTIVE"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1));
+    mockMvc.perform(get("/api/products").queryParam("status", ""))
+        .andExpect(jsonPath("$.message").value("status: unknown value"));
+    mockMvc.perform(get("/api/products").queryParam("status", "secret-1f9d"))
+        .andExpect(jsonPath("$.message").value("status: unknown value"));
+    mockMvc.perform(get("/api/products").queryParam("q", "a\u0000"))
+        .andExpect(jsonPath("$.message").value("q: must be readable text"));
+    mockMvc.perform(get("/api/products").queryParam("q", "a".repeat(201)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value("q: must be at most 200 characters"));
+  }
+
+  private ResultActions change(UUID id, String body) throws Exception {
+    return mockMvc.perform(put("/api/products/" + id)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body));
   }
 
   private ResultActions create(String body) throws Exception {

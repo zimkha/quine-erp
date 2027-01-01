@@ -3,6 +3,7 @@ package com.zim.catalog.infrastructure.persistence;
 import com.zim.catalog.application.result.ProductPage;
 import com.zim.catalog.application.result.ProductResult;
 import com.zim.catalog.domain.model.Product;
+import com.zim.catalog.domain.model.ProductStatus;
 import com.zim.catalog.domain.valueobject.ProductDescription;
 import com.zim.catalog.domain.valueobject.ProductId;
 import com.zim.catalog.domain.valueobject.ProductName;
@@ -18,6 +19,7 @@ import com.zim.shared.domain.TenantId;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Instant;
@@ -62,11 +64,11 @@ class ProductPersistenceIT extends PostgresIntegrationTest {
     repository().add(product(TenantId.generate(), "A0"));
     var reader = new ProductReaderAdapter(springData, mapper);
 
-    ProductPage first = reader.findPage(tenant, 0, 2);
+    ProductPage first = reader.findPage(tenant, null, null, 0, 2);
     assertThat(first.items()).extracting(ProductResult::sku)
         .containsExactly("A-2", "A1");
     assertThat(first.totalElements()).isEqualTo(3);
-    assertThat(reader.findPage(tenant, 5, 2).items()).isEmpty();
+    assertThat(reader.findPage(tenant, null, null, 5, 2).items()).isEmpty();
   }
 
   @Test
@@ -79,6 +81,89 @@ class ProductPersistenceIT extends PostgresIntegrationTest {
         .isInstanceOf(BusinessRuleViolationException.class)
         .extracting("code")
         .isEqualTo("PRODUCT_SKU_ALREADY_EXISTS");
+  }
+
+  @Test
+  void shouldSaveAChangeAndGiveTheNewVersion() {
+    TenantId tenant = TenantId.generate();
+    Product product = product(tenant, "SKU-1");
+    repository().add(product);
+    Product read = repository().findById(tenant, product.id()).orElseThrow();
+    read.changeDetails(0, new ProductName("Fer à béton"),
+        ProductDescription.ofNullable("Barre"), UnitOfMeasure.BOX,
+        UUID.randomUUID(), Instant.now());
+
+    Product saved = repository().update(read);
+
+    assertThat(saved.version()).isEqualTo(1);
+    assertThat(saved.createdAt()).isEqualTo(product.createdAt());
+    assertThat(saved.sku()).isEqualTo(product.sku());
+    // From the database, not from the instance the adapter changed.
+    var stored = repository().findById(tenant, product.id()).orElseThrow();
+    assertThat(stored.name().value()).isEqualTo("Fer à béton");
+    assertThat(stored.description().value()).isEqualTo("Barre");
+    assertThat(stored.unit()).isEqualTo(UnitOfMeasure.BOX);
+    assertThat(stored.version()).isEqualTo(1);
+    assertThat(skus(tenant, "fer a beton", null)).containsExactly("SKU-1");
+    assertThatThrownBy(() -> repository().update(read))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+  }
+
+  @Test
+  void shouldSearchWithoutCaseOrAccentsWithinTheTenant() {
+    TenantId tenant = TenantId.generate();
+    named(tenant, "BET-1", "Béton armé");
+    named(tenant, "OEU-1", "Œillet 100%");
+    named(tenant, "A_B", "Cafe\u0301 moulu");
+    named(TenantId.generate(), "BET-9", "Béton");
+
+    assertThat(skus(tenant, "beton", null)).containsExactly("BET-1");
+    assertThat(skus(tenant, "BÉTON ARME", null)).containsExactly("BET-1");
+    assertThat(skus(tenant, "bet-", null)).containsExactly("BET-1");
+    assertThat(skus(tenant, "oeillet", null)).containsExactly("OEU-1");
+    assertThat(skus(tenant, "café", null)).containsExactly("A_B");
+    assertThat(skus(tenant, "%", null)).containsExactly("OEU-1");
+    assertThat(skus(tenant, "_", null)).containsExactly("A_B");
+    assertThat(skus(tenant, "\\", null)).isEmpty();
+    assertThat(skus(tenant, "\u0301", null)).isEmpty();
+    assertThat(skus(tenant, "e", ProductStatus.INACTIVE)).isEmpty();
+    var page = new ProductReaderAdapter(springData, mapper)
+        .findPage(tenant, "e", ProductStatus.ACTIVE, 1, 2);
+    assertThat(page.totalElements()).isEqualTo(3);
+    assertThat(page.items()).extracting(ProductResult::sku)
+        .containsExactly("OEU-1");
+    // A full page: only then is the count query run.
+    assertThat(new ProductReaderAdapter(springData, mapper)
+        .findPage(tenant, "e", ProductStatus.ACTIVE, 0, 1).totalElements())
+        .isEqualTo(3);
+  }
+
+  @Test
+  void shouldFoldLettersAndUnbreakableSpaces() {
+    TenantId tenant = TenantId.generate();
+    named(tenant, "A", "Straße");
+    named(tenant, "B", "Ægir");
+    named(tenant, "C", "Øl đo Łódź");
+    named(tenant, "D", "Sac\u00a0de\u202fciment\u2007fin");
+
+    assertThat(skus(tenant, "strasse", null)).containsExactly("A");
+    assertThat(skus(tenant, "aegir", null)).containsExactly("B");
+    assertThat(skus(tenant, "ol do lodz", null)).containsExactly("C");
+    assertThat(skus(tenant, "sac de ciment fin", null)).containsExactly("D");
+  }
+
+  private void named(TenantId tenant, String sku, String name) {
+    repository().add(Product.create(new ProductId(UUID.randomUUID()), tenant,
+        new Sku(sku), new ProductName(name), null, UnitOfMeasure.BAG,
+        UUID.randomUUID(), Instant.now()));
+  }
+
+  private java.util.List<String> skus(
+      TenantId tenant, String text, ProductStatus status
+  ) {
+    return new ProductReaderAdapter(springData, mapper)
+        .findPage(tenant, text, status, 0, 20).items().stream()
+        .map(ProductResult::sku).toList();
   }
 
   @Test
