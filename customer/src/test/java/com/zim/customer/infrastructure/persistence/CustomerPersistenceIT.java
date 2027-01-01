@@ -1,7 +1,12 @@
 package com.zim.customer.infrastructure.persistence;
 
 import com.zim.customer.application.command.CreateCustomerCommand;
+import com.zim.customer.application.command.DeactivateCustomerCommand;
+import com.zim.customer.application.command.UpdateCustomerCommand;
+import com.zim.customer.application.exception.CustomerNotFoundException;
 import com.zim.customer.application.handler.CreateCustomerHandler;
+import com.zim.customer.application.handler.DeactivateCustomerHandler;
+import com.zim.customer.application.handler.UpdateCustomerHandler;
 import com.zim.customer.application.query.ListCustomersQuery;
 import com.zim.customer.application.result.CustomerPage;
 import com.zim.customer.application.result.CustomerResult;
@@ -30,6 +35,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -38,6 +44,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Real transactions: every test uses its own tenants and commits. */
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -199,6 +206,116 @@ class CustomerPersistenceIT extends PostgresIntegrationTest {
     CustomerPage beyond = find(null, null, null, null, 9, 2);
     assertThat(beyond.items()).isEmpty();
     assertThat(beyond.totalElements()).isEqualTo(4);
+  }
+
+  @Test
+  void shouldUpdateTheRowAndKeepItsIdentityAndCreation() {
+    UUID id = run(command(tenant, "U-1", "Avant", "+221771110000", "Dakar"))
+        .customerId();
+    var before = row(id);
+    ActorId author = actor();
+
+    CustomerResult updated = in(() -> updater().handle(new UpdateCustomerCommand(
+        tenant, author, id, "COMPANY", "Après", null, "a@b.sn", "Rue 2",
+        "Thiès", "NINEA-2", "Une note", 0)));
+
+    assertThat(updated.version()).isEqualTo(1);
+    assertThat(row(id))
+        .containsEntry("code", "U-1")
+        .containsEntry("created_at", before.get("created_at"))
+        .containsEntry("created_by", before.get("created_by"))
+        .containsEntry("type", "COMPANY")
+        .containsEntry("name", "Après")
+        .containsEntry("phone", null)
+        .containsEntry("email", "a@b.sn")
+        .containsEntry("address", "Rue 2")
+        .containsEntry("city", "Thiès")
+        .containsEntry("tax_identifier", "NINEA-2")
+        .containsEntry("note", "Une note")
+        .containsEntry("updated_by", author.value());
+    assertThat(before).containsEntry("updated_at", null);
+    assertThat(row(id).get("updated_at")).isNotNull();
+    assertThat(search("apres")).containsExactly("Après");
+    assertThat(search("avant")).isEmpty();
+    assertThat(find(null, null, null, "thies", 0, 20).items()).hasSize(1);
+    // The number it gave up is free again.
+    assertThat(run(command(tenant, "U-2", "Nouveau", "+221771110000", null))
+        .phone()).isEqualTo("+221771110000");
+
+    // Every optional field can be cleared.
+    in(() -> updater().handle(new UpdateCustomerCommand(tenant, author, id,
+        "INDIVIDUAL", "Après", " ", null, "", null, null, null, 1)));
+    assertThat(row(id))
+        .containsEntry("type", "INDIVIDUAL")
+        .containsEntry("email", null)
+        .containsEntry("address", null)
+        .containsEntry("city", null)
+        .containsEntry("tax_identifier", null)
+        .containsEntry("note", null);
+  }
+
+  @Test
+  void shouldKeepTheCodeAndPhoneOfAnInactiveCustomer() {
+    UUID id = run(command(tenant, "I-1", "Inactif", "+221771110002", null))
+        .customerId();
+    UUID other = run(command(tenant, "I-2", "Autre", null, null)).customerId();
+
+    assertThat(in(() -> new DeactivateCustomerHandler(repository, asked -> { },
+        UUID::randomUUID, CustomerPersistenceIT::now, events -> { })
+        .handle(new DeactivateCustomerCommand(tenant, actor(), id)))
+        .version()).isEqualTo(1);
+
+    assertThat(find(null, CustomerStatus.INACTIVE, null, null, 0, 20).items())
+        .extracting(CustomerResult::code).containsExactly("I-1");
+    assertThat(row(id)).containsEntry("phone", "+221771110002");
+    assertThatThrownBy(() -> run(
+        command(tenant, null, "Nouveau", "+221771110002", null)))
+        .extracting("code").isEqualTo("CUSTOMER_PHONE_ALREADY_EXISTS");
+    assertThatThrownBy(() -> run(command(tenant, "I-1", "Nouveau", null, null)))
+        .extracting("code").isEqualTo("CUSTOMER_CODE_ALREADY_EXISTS");
+    assertThatThrownBy(() -> in(
+        () -> updater().handle(phone(other, "+221771110002", 0))))
+        .extracting("code").isEqualTo("CUSTOMER_PHONE_ALREADY_EXISTS");
+  }
+
+  @Test
+  void shouldNeitherShowNorReserveAnythingAcrossTenants() {
+    TenantId other = TenantId.generate();
+    UUID theirs = run(command(other, "T-1", "Chez eux", "+221771110003", null))
+        .customerId();
+    UUID mine = run(command(tenant, "T-1", "Chez moi", null, null)).customerId();
+
+    // Their number is not taken here.
+    assertThat(in(() -> updater().handle(phone(mine, "+221771110003", 0)))
+        .phone()).isEqualTo("+221771110003");
+    assertThatThrownBy(() -> in(
+        () -> updater().handle(phone(theirs, "+221771110004", 0))))
+        .isInstanceOf(CustomerNotFoundException.class);
+    assertThat(row(theirs)).containsEntry("version", 0L);
+  }
+
+  private UpdateCustomerHandler updater() {
+    return new UpdateCustomerHandler(repository, asked -> { },
+        UUID::randomUUID, CustomerPersistenceIT::now, events -> { });
+  }
+
+  private UpdateCustomerCommand phone(UUID id, String phone, long version) {
+    return new UpdateCustomerCommand(tenant, actor(), id, "INDIVIDUAL", "n",
+        phone, null, null, null, null, null, version);
+  }
+
+  private <T> T in(java.util.function.Supplier<T> work) {
+    return new TransactionTemplate(transactionManager)
+        .execute(status -> work.get());
+  }
+
+  private Map<String, Object> row(UUID id) {
+    return jdbc.queryForMap(
+        "SELECT * FROM customer.customers WHERE id = ?", id);
+  }
+
+  private static Instant now() {
+    return Instant.now().truncatedTo(ChronoUnit.MICROS);
   }
 
   private List<String> search(String text) {

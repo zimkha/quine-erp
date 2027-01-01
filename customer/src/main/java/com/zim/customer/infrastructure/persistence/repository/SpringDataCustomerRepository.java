@@ -19,6 +19,9 @@ public interface SpringDataCustomerRepository
 
   boolean existsByTenantIdAndCode(UUID tenantId, String code);
 
+  boolean existsByTenantIdAndPhoneAndIdNot(
+      UUID tenantId, String phone, UUID id);
+
   boolean existsByTenantIdAndPhone(UUID tenantId, String phone);
 
   /**

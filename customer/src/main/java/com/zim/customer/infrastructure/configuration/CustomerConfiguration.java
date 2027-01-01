@@ -1,8 +1,11 @@
 package com.zim.customer.infrastructure.configuration;
 
 import com.zim.customer.application.handler.CreateCustomerHandler;
+import com.zim.customer.application.handler.DeactivateCustomerHandler;
 import com.zim.customer.application.handler.GetCustomerHandler;
 import com.zim.customer.application.handler.ListCustomersHandler;
+import com.zim.customer.application.handler.ReactivateCustomerHandler;
+import com.zim.customer.application.handler.UpdateCustomerHandler;
 import com.zim.customer.application.port.ClockProvider;
 import com.zim.customer.application.port.CustomerCodeSequence;
 import com.zim.customer.application.port.CustomerIdGenerator;
@@ -136,6 +139,54 @@ public class CustomerConfiguration {
         new ListCustomersHandler(customerReader, customerTenantActivity),
         transactionManager,
         snapshot);
+  }
+
+  @Bean
+  UpdateCustomerHandler updateCustomerHandler(
+      CustomerRepository customerRepository,
+      TenantActivity customerTenantActivity,
+      EventIdGenerator customerEventIdGenerator,
+      ClockProvider customerClockProvider,
+      DomainEventPublisher customerDomainEventPublisher,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new UpdateCustomerHandler(customerRepository, customerTenantActivity,
+            customerEventIdGenerator, customerClockProvider,
+            customerDomainEventPublisher),
+        transactionManager);
+  }
+
+  @Bean
+  DeactivateCustomerHandler deactivateCustomerHandler(
+      CustomerRepository customerRepository,
+      TenantActivity customerTenantActivity,
+      EventIdGenerator customerEventIdGenerator,
+      ClockProvider customerClockProvider,
+      DomainEventPublisher customerDomainEventPublisher,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new DeactivateCustomerHandler(customerRepository, customerTenantActivity,
+            customerEventIdGenerator, customerClockProvider,
+            customerDomainEventPublisher),
+        transactionManager);
+  }
+
+  @Bean
+  ReactivateCustomerHandler reactivateCustomerHandler(
+      CustomerRepository customerRepository,
+      TenantActivity customerTenantActivity,
+      EventIdGenerator customerEventIdGenerator,
+      ClockProvider customerClockProvider,
+      DomainEventPublisher customerDomainEventPublisher,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new ReactivateCustomerHandler(customerRepository, customerTenantActivity,
+            customerEventIdGenerator, customerClockProvider,
+            customerDomainEventPublisher),
+        transactionManager);
   }
 
   private static <T> T transactional(

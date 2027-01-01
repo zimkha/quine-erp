@@ -105,6 +105,22 @@ class QuineApplicationIT {
         () -> repository.add(customer(tenant, "B")))
         .extracting("code").isEqualTo("CUSTOMER_PHONE_ALREADY_EXISTS");
 
+    // The same through an update.
+    var other = customer(tenant, "C", "+221770004343");
+    repository.add(other);
+    org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        new org.springframework.transaction.support.TransactionTemplate(
+            applicationContext.getBean(
+                org.springframework.transaction.PlatformTransactionManager.class))
+            .executeWithoutResult(status -> {
+              var stored = repository.findById(tenant, other.id()).orElseThrow();
+              stored.changeDetails(stored.version(),
+                  customer(tenant, "D").details(), stored.createdBy(),
+                  UUID.randomUUID(), java.time.Instant.now());
+              repository.update(stored);
+            }))
+        .extracting("code").isEqualTo("CUSTOMER_PHONE_ALREADY_EXISTS");
+
     assertThat(output.getAll())
         .contains("uk_customers_tenant_phone")
         .doesNotContain("221770004242");
@@ -113,6 +129,12 @@ class QuineApplicationIT {
   private static com.zim.customer.domain.model.Customer customer(
       TenantId tenant, String code
   ) {
+    return customer(tenant, code, "+221770004242");
+  }
+
+  private static com.zim.customer.domain.model.Customer customer(
+      TenantId tenant, String code, String phone
+  ) {
     return com.zim.customer.domain.model.Customer.create(
         new com.zim.customer.domain.valueobject.CustomerId(UUID.randomUUID()),
         tenant,
@@ -120,8 +142,7 @@ class QuineApplicationIT {
         new com.zim.customer.domain.model.CustomerDetails(
             com.zim.customer.domain.model.CustomerType.INDIVIDUAL,
             new com.zim.customer.domain.valueobject.CustomerName("Awa"),
-            new com.zim.customer.domain.valueobject.PhoneNumber(
-                "+221770004242"),
+            new com.zim.customer.domain.valueobject.PhoneNumber(phone),
             null, null, null, null, null),
         new com.zim.shared.actor.ActorId(UUID.randomUUID()),
         UUID.randomUUID(), java.time.Instant.now());

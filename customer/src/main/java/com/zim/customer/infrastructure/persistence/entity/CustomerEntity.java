@@ -18,10 +18,10 @@ public class CustomerEntity {
   @Column(name = "id", nullable = false)
   private UUID id;
 
-  @Column(name = "tenant_id", nullable = false)
+  @Column(name = "tenant_id", nullable = false, updatable = false)
   private UUID tenantId;
 
-  @Column(name = "code", nullable = false, length = 30)
+  @Column(name = "code", nullable = false, updatable = false, length = 30)
   private String code;
 
   @Column(name = "type", nullable = false, length = 10)
@@ -51,11 +51,17 @@ public class CustomerEntity {
   @Column(name = "status", nullable = false, length = 10)
   private String status;
 
-  @Column(name = "created_at", nullable = false)
+  @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
-  @Column(name = "created_by", nullable = false)
+  @Column(name = "created_by", nullable = false, updatable = false)
   private UUID createdBy;
+
+  @Column(name = "updated_at")
+  private Instant updatedAt;
+
+  @Column(name = "updated_by")
+  private UUID updatedBy;
 
   @Version
   @Column(name = "version", nullable = false)
@@ -79,7 +85,9 @@ public class CustomerEntity {
       String note,
       String status,
       Instant createdAt,
-      UUID createdBy
+      UUID createdBy,
+      Instant updatedAt,
+      UUID updatedBy
   ) {
     this.id = id;
     this.tenantId = tenantId;
@@ -95,6 +103,23 @@ public class CustomerEntity {
     this.status = status;
     this.createdAt = createdAt;
     this.createdBy = createdBy;
+    this.updatedAt = updatedAt;
+    this.updatedBy = updatedBy;
+  }
+
+  /** Copies what may change; the identity, the code and the creation stay. */
+  public void apply(CustomerEntity changed) {
+    type = changed.type;
+    name = changed.name;
+    phone = changed.phone;
+    email = changed.email;
+    address = changed.address;
+    city = changed.city;
+    taxIdentifier = changed.taxIdentifier;
+    note = changed.note;
+    status = changed.status;
+    updatedAt = changed.updatedAt;
+    updatedBy = changed.updatedBy;
   }
 
   public UUID getId() {
@@ -151,6 +176,14 @@ public class CustomerEntity {
 
   public UUID getCreatedBy() {
     return createdBy;
+  }
+
+  public Instant getUpdatedAt() {
+    return updatedAt;
+  }
+
+  public UUID getUpdatedBy() {
+    return updatedBy;
   }
 
   public long getVersion() {

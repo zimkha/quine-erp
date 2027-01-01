@@ -1,10 +1,15 @@
 package com.zim.customer.presentation.rest;
 
 import com.zim.customer.application.command.CreateCustomerCommand;
+import com.zim.customer.application.command.DeactivateCustomerCommand;
+import com.zim.customer.application.command.UpdateCustomerCommand;
 import com.zim.customer.application.exception.CustomerNotFoundException;
 import com.zim.customer.application.handler.CreateCustomerHandler;
+import com.zim.customer.application.handler.DeactivateCustomerHandler;
 import com.zim.customer.application.handler.GetCustomerHandler;
 import com.zim.customer.application.handler.ListCustomersHandler;
+import com.zim.customer.application.handler.ReactivateCustomerHandler;
+import com.zim.customer.application.handler.UpdateCustomerHandler;
 import com.zim.customer.application.query.ListCustomersQuery;
 import com.zim.customer.application.result.CustomerPage;
 import com.zim.customer.application.result.CustomerResult;
@@ -27,6 +32,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.time.Instant;
 import java.util.List;
@@ -59,6 +65,12 @@ class CustomerControllerTest {
   GetCustomerHandler getCustomer;
   @MockitoBean
   ListCustomersHandler list;
+  @MockitoBean
+  UpdateCustomerHandler update;
+  @MockitoBean
+  DeactivateCustomerHandler deactivate;
+  @MockitoBean
+  ReactivateCustomerHandler reactivate;
   @MockitoBean
   CurrentTenantProvider currentTenant;
   @MockitoBean
@@ -191,6 +203,60 @@ class CustomerControllerTest {
         .thenThrow(new TenantNotResolvedException());
     mockMvc.perform(get("/api/customers"))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void shouldReplaceTheRecordAndPassAbsentFieldsAsCleared() throws Exception {
+    when(update.handle(any())).thenReturn(customer);
+    UUID id = UUID.randomUUID();
+
+    put(id, "{\"type\":\"COMPANY\",\"name\":\"Awa\",\"email\":null,"
+        + "\"version\":3,\"code\":\"X\",\"status\":\"INACTIVE\"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(13))
+        .andExpect(jsonPath("$.updatedBy").doesNotExist());
+
+    var command = ArgumentCaptor.forClass(UpdateCustomerCommand.class);
+    verify(update).handle(command.capture());
+    assertThat(command.getValue()).isEqualTo(new UpdateCustomerCommand(tenant,
+        actor, id, "COMPANY", "Awa", null, null, null, null, null, null, 3));
+  }
+
+  @Test
+  void shouldRequireTypeNameAndVersion() throws Exception {
+    for (String body : new String[] {
+        "{\"name\":\"a\",\"version\":0}",
+        "{\"type\":null,\"name\":\"a\",\"version\":0}",
+        "{\"type\":\"COMPANY\",\"version\":0}",
+        "{\"type\":\"COMPANY\",\"name\":\"a\"}",
+        "{\"type\":\"COMPANY\",\"name\":\"a\",\"version\":\"x\"}",
+        "{\"type\":\"COMPANY\",\"name\":\"a\",\"version\":0,\"city\":\""
+            + "c".repeat(101) + "\"}"}) {
+      put(UUID.randomUUID(), body)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+    verifyNoInteractions(update);
+  }
+
+  @Test
+  void shouldChangeTheStatusWithoutABody() throws Exception {
+    when(deactivate.handle(any())).thenReturn(customer);
+    when(reactivate.handle(any())).thenThrow(new CustomerNotFoundException());
+    UUID id = UUID.randomUUID();
+
+    mockMvc.perform(post("/api/customers/" + id + "/deactivation"))
+        .andExpect(status().isOk());
+    verify(deactivate).handle(
+        new DeactivateCustomerCommand(tenant, actor, id));
+    mockMvc.perform(post("/api/customers/" + id + "/reactivation"))
+        .andExpect(status().isNotFound());
+  }
+
+  private ResultActions put(UUID id, String body) throws Exception {
+    return mockMvc.perform(
+        MockMvcRequestBuilders.put("/api/customers/" + id)
+            .contentType(MediaType.APPLICATION_JSON).content(body));
   }
 
   private ResultActions create(String body) throws Exception {
