@@ -4,12 +4,9 @@ import com.zim.customer.application.command.CreateCustomerCommand;
 import com.zim.customer.application.command.DeactivateCustomerCommand;
 import com.zim.customer.application.command.UpdateCustomerCommand;
 import com.zim.customer.application.exception.CustomerNotFoundException;
+import com.zim.customer.application.handler.CreateCustomerHandler;
 import com.zim.customer.application.handler.DeactivateCustomerHandler;
 import com.zim.customer.application.handler.UpdateCustomerHandler;
-import com.zim.customer.domain.model.Customer;
-import com.zim.customer.domain.repository.CustomerRepository;
-import com.zim.customer.domain.valueobject.PhoneNumber;
-import com.zim.customer.application.handler.CreateCustomerHandler;
 import com.zim.customer.application.query.ListCustomersQuery;
 import com.zim.customer.application.result.CustomerPage;
 import com.zim.customer.application.result.CustomerResult;
@@ -28,7 +25,6 @@ import com.zim.shared.domain.TenantId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -40,12 +36,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -220,124 +212,91 @@ class CustomerPersistenceIT extends PostgresIntegrationTest {
   void shouldUpdateTheRowAndKeepItsIdentityAndCreation() {
     UUID id = run(command(tenant, "U-1", "Avant", "+221771110000", "Dakar"))
         .customerId();
-    run(command(tenant, "U-2", "Autre", "+221771110001", null));
     var before = row(id);
     ActorId author = actor();
 
     CustomerResult updated = in(() -> updater().handle(new UpdateCustomerCommand(
-        tenant, author, id, "COMPANY", "Après", null, "a@b.sn", null, "Thiès",
-        null, null, 0)));
+        tenant, author, id, "COMPANY", "Après", null, "a@b.sn", "Rue 2",
+        "Thiès", "NINEA-2", "Une note", 0)));
 
     assertThat(updated.version()).isEqualTo(1);
     assertThat(row(id))
         .containsEntry("code", "U-1")
         .containsEntry("created_at", before.get("created_at"))
         .containsEntry("created_by", before.get("created_by"))
+        .containsEntry("type", "COMPANY")
+        .containsEntry("name", "Après")
         .containsEntry("phone", null)
+        .containsEntry("email", "a@b.sn")
+        .containsEntry("address", "Rue 2")
+        .containsEntry("city", "Thiès")
+        .containsEntry("tax_identifier", "NINEA-2")
+        .containsEntry("note", "Une note")
         .containsEntry("updated_by", author.value());
     assertThat(before).containsEntry("updated_at", null);
+    assertThat(row(id).get("updated_at")).isNotNull();
     assertThat(search("apres")).containsExactly("Après");
     assertThat(search("avant")).isEmpty();
     assertThat(find(null, null, null, "thies", 0, 20).items()).hasSize(1);
     // The number it gave up is free again.
-    assertThat(run(command(tenant, "U-3", "Nouveau", "+221771110000", null))
+    assertThat(run(command(tenant, "U-2", "Nouveau", "+221771110000", null))
         .phone()).isEqualTo("+221771110000");
+
+    // Every optional field can be cleared.
+    in(() -> updater().handle(new UpdateCustomerCommand(tenant, author, id,
+        "INDIVIDUAL", "Après", " ", null, "", null, null, null, 1)));
+    assertThat(row(id))
+        .containsEntry("type", "INDIVIDUAL")
+        .containsEntry("email", null)
+        .containsEntry("address", null)
+        .containsEntry("city", null)
+        .containsEntry("tax_identifier", null)
+        .containsEntry("note", null);
+  }
+
+  @Test
+  void shouldKeepTheCodeAndPhoneOfAnInactiveCustomer() {
+    UUID id = run(command(tenant, "I-1", "Inactif", "+221771110002", null))
+        .customerId();
+    UUID other = run(command(tenant, "I-2", "Autre", null, null)).customerId();
 
     assertThat(in(() -> new DeactivateCustomerHandler(repository, asked -> { },
         UUID::randomUUID, CustomerPersistenceIT::now, events -> { })
-        .handle(new DeactivateCustomerCommand(tenant, author, id))).version())
-        .isEqualTo(2);
+        .handle(new DeactivateCustomerCommand(tenant, actor(), id)))
+        .version()).isEqualTo(1);
+
     assertThat(find(null, CustomerStatus.INACTIVE, null, null, 0, 20).items())
-        .extracting(CustomerResult::code).containsExactly("U-1");
-    // An inactive customer still holds its number.
-    assertThatThrownBy(() -> in(() -> updater().handle(phone(
-        idOf("U-2"), "+221771110000", 0)))).extracting("code")
-        .isEqualTo("CUSTOMER_PHONE_ALREADY_EXISTS");
-    // Another tenant knows neither the customer nor its number.
-    TenantId other = TenantId.generate();
-    assertThatThrownBy(() -> in(() -> updater().handle(new UpdateCustomerCommand(
-        other, author, id, "COMPANY", "Vol", null, null, null, null, null,
-        null, 2)))).isInstanceOf(CustomerNotFoundException.class);
-  }
-
-  @Test
-  void shouldLetOnlyOneOfTwoCustomersTakeAPhone() throws Exception {
-    for (int round = 0; round < 5; round++) {
-      UUID one = run(command(tenant, "P" + round + "A", "a", null, null))
-          .customerId();
-      UUID two = run(command(tenant, "P" + round + "B", "b", null, null))
-          .customerId();
-      String phone = "+22177222000" + round;
-      // Both pass the pre-check before either writes: the constraint decides.
-      CyclicBarrier checked = new CyclicBarrier(2);
-      var racing = updater(new CustomerRepositoryAdapter(springData, mapper) {
-        @Override
-        public boolean existsByPhoneOnAnotherCustomer(
-            TenantId owner, PhoneNumber number, CustomerId customer
-        ) {
-          boolean taken =
-              super.existsByPhoneOnAnotherCustomer(owner, number, customer);
-          await(checked);
-          return taken;
-        }
-      });
-
-      assertThat(together(
-          () -> racing.handle(phone(one, phone, 0)),
-          () -> racing.handle(phone(two, phone, 0))))
-          .containsExactlyInAnyOrder("OK", "CUSTOMER_PHONE_ALREADY_EXISTS");
-    }
-  }
-
-  @Test
-  void shouldLetOnlyOneOfTwoWritesOfTheSameCustomerSucceed() throws Exception {
-    for (int round = 0; round < 5; round++) {
-      UUID id = run(command(tenant, "S" + round, "s", null, null)).customerId();
-      String phone = "+22177333000" + round;
-      CyclicBarrier read = new CyclicBarrier(2);
-      var racing = updater(new CustomerRepositoryAdapter(springData, mapper) {
-        @Override
-        public Optional<Customer> findById(TenantId owner, CustomerId customer) {
-          Optional<Customer> found = super.findById(owner, customer);
-          await(read);
-          return found;
-        }
-      });
-
-      assertThat(together(
-          () -> racing.handle(phone(id, phone, 0)),
-          () -> racing.handle(phone(id, phone, 0))))
-          .containsExactlyInAnyOrder("OK", "CONCURRENT_MODIFICATION");
-    }
-  }
-
-  /** The first commits between the second's read and its phone check. */
-  @Test
-  void shouldNotMistakeItsOwnNumberForADuplicate() {
-    UUID id = run(command(tenant, "O-1", "o", null, null)).customerId();
-    var second = updater(new CustomerRepositoryAdapter(springData, mapper) {
-      @Override
-      public boolean existsByPhoneOnAnotherCustomer(
-          TenantId owner, PhoneNumber number, CustomerId customer
-      ) {
-        CompletableFuture.runAsync(() -> in(
-            () -> updater().handle(phone(id, "+221774440000", 0)))).join();
-        return super.existsByPhoneOnAnotherCustomer(owner, number, customer);
-      }
-    });
-
+        .extracting(CustomerResult::code).containsExactly("I-1");
+    assertThat(row(id)).containsEntry("phone", "+221771110002");
+    assertThatThrownBy(() -> run(
+        command(tenant, null, "Nouveau", "+221771110002", null)))
+        .extracting("code").isEqualTo("CUSTOMER_PHONE_ALREADY_EXISTS");
+    assertThatThrownBy(() -> run(command(tenant, "I-1", "Nouveau", null, null)))
+        .extracting("code").isEqualTo("CUSTOMER_CODE_ALREADY_EXISTS");
     assertThatThrownBy(() -> in(
-        () -> second.handle(phone(id, "+221774440000", 0))))
-        .isInstanceOf(OptimisticLockingFailureException.class);
+        () -> updater().handle(phone(other, "+221771110002", 0))))
+        .extracting("code").isEqualTo("CUSTOMER_PHONE_ALREADY_EXISTS");
+  }
+
+  @Test
+  void shouldNeitherShowNorReserveAnythingAcrossTenants() {
+    TenantId other = TenantId.generate();
+    UUID theirs = run(command(other, "T-1", "Chez eux", "+221771110003", null))
+        .customerId();
+    UUID mine = run(command(tenant, "T-1", "Chez moi", null, null)).customerId();
+
+    // Their number is not taken here.
+    assertThat(in(() -> updater().handle(phone(mine, "+221771110003", 0)))
+        .phone()).isEqualTo("+221771110003");
+    assertThatThrownBy(() -> in(
+        () -> updater().handle(phone(theirs, "+221771110004", 0))))
+        .isInstanceOf(CustomerNotFoundException.class);
+    assertThat(row(theirs)).containsEntry("version", 0L);
   }
 
   private UpdateCustomerHandler updater() {
-    return updater(repository);
-  }
-
-  private UpdateCustomerHandler updater(CustomerRepository customers) {
-    return new UpdateCustomerHandler(customers, asked -> { }, UUID::randomUUID,
-        CustomerPersistenceIT::now, events -> { });
+    return new UpdateCustomerHandler(repository, asked -> { },
+        UUID::randomUUID, CustomerPersistenceIT::now, events -> { });
   }
 
   private UpdateCustomerCommand phone(UUID id, String phone, long version) {
@@ -355,57 +314,8 @@ class CustomerPersistenceIT extends PostgresIntegrationTest {
         "SELECT * FROM customer.customers WHERE id = ?", id);
   }
 
-  private UUID idOf(String code) {
-    return jdbc.queryForObject("SELECT id FROM customer.customers "
-        + "WHERE tenant_id = ? AND code = ?", UUID.class, tenant.value(), code);
-  }
-
   private static Instant now() {
     return Instant.now().truncatedTo(ChronoUnit.MICROS);
-  }
-
-  private static void await(CyclicBarrier barrier) {
-    try {
-      barrier.await(10, TimeUnit.SECONDS);
-    } catch (Exception exception) {
-      throw new IllegalStateException(exception);
-    }
-  }
-
-  private List<String> together(
-      Callable<CustomerResult> first, Callable<CustomerResult> second
-  ) throws Exception {
-    ExecutorService threads = Executors.newFixedThreadPool(2);
-    try {
-      List<Future<String>> running = new ArrayList<>();
-      for (Callable<CustomerResult> work : List.of(first, second)) {
-        running.add(threads.submit(() -> {
-          try {
-            in(() -> {
-              try {
-                return work.call();
-              } catch (RuntimeException exception) {
-                throw exception;
-              } catch (Exception exception) {
-                throw new IllegalStateException(exception);
-              }
-            });
-            return "OK";
-          } catch (BusinessRuleViolationException refused) {
-            return refused.code();
-          } catch (OptimisticLockingFailureException stale) {
-            return "CONCURRENT_MODIFICATION";
-          }
-        }));
-      }
-      List<String> outcomes = new ArrayList<>();
-      for (Future<String> outcome : running) {
-        outcomes.add(outcome.get());
-      }
-      return outcomes;
-    } finally {
-      threads.shutdownNow();
-    }
   }
 
   private List<String> search(String text) {

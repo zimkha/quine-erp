@@ -240,6 +240,8 @@ class AuthenticationEndToEndIT {
     refused(404, "CUSTOMER_NOT_FOUND", put(customerPath, ownerB, change));
     refused(404, "CUSTOMER_NOT_FOUND",
         post(customerPath + "/deactivation", ownerB, ""));
+    refused(404, "CUSTOMER_NOT_FOUND",
+        post(customerPath + "/reactivation", ownerB, ""));
     refused(401, "TENANT_NOT_RESOLVED", put(customerPath, admin, change));
     assertThat(ok(200, put(customerPath, manager, change))
         .get("version").asInt()).isEqualTo(1);
@@ -384,6 +386,8 @@ class AuthenticationEndToEndIT {
         "{\"type\":\"COMPANY\",\"name\":\"Late\",\"version\":3}"));
     refused(409, "ORGANIZATION_SUSPENDED", post(
         "/api/customers/" + customerId + "/deactivation", ownerA, ""));
+    refused(409, "ORGANIZATION_SUSPENDED", post(
+        "/api/customers/" + customerId + "/reactivation", ownerA, ""));
     // The accounts stay readable whatever the status.
     ok(200, get("/api/users", ownerA));
     refused(409, "ORGANIZATION_CANNOT_BE_REJECTED",
