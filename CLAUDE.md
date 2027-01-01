@@ -55,10 +55,10 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   forgotten import fails loudly). It depends on `shared` only, never on a business module. Its test-jar
   (`com.zim.shared.web.testing`: `DefaultLocaleExtension`, `LocaleScenario`, `RequestDtoConstraintGuard`,
   `AdviceAssertions`) is the shared test support. `maven-enforcer-plugin` `bannedDependencies` in each
-  module pom forbids `organization`, `identity` and `catalog` from depending on each other.
+  module pom forbids `organization`, `identity`, `catalog` and `customer` from depending on each other.
   `InvalidQueryParameterException` (400) and `QueryParameters`, for hand-read query parameters, live there.
 - **`bootstrap`** is the composition root: a Spring Boot app (`QuineApplication`) that wires the
-  business modules (today `organization`, `identity` and `catalog`) and holds the security chains (see **Authentication** below).
+  business modules (today `organization`, `identity`, `catalog` and `customer`) and holds the security chains (see **Authentication** below).
 
   ```bash
   # No credential is committed. Export them first (random, local only; or put them in a git-ignored .env):
@@ -102,7 +102,12 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   `POST /api/products/imports` and `.../preview` create products in bulk from a CSV (`multipart/form-data`, part
   `file`; UTF-8, at most 5 000 rows and 5 MB): all or nothing, existing SKUs skipped (`docs/tickets/catalog-C8.md`).
   Next slices: `docs/tickets/catalog-C1.md`.
-- The other business modules (`customer`, `supplier`, `inventory`,
+- **`customer`** holds the tenant's customers (common to all its stores), in its own `customer` schema:
+  `POST`/`GET /api/customers` and `GET /api/customers/{id}` (`OWNER`, `MANAGER`), only while the organization is
+  `ACTIVE`. The code is unique per tenant, generated (`CLI-000001`, a prefix users may not type) or entered. The
+  phone number requires its country code and is unique per tenant. The list takes `q`, `status`, `type` and `city`.
+  Roadmap: `docs/tickets/customer-supplier-overview.md`.
+- The other business modules (`supplier`, `inventory`,
   `purchasing`, `sales`, `cash`, `notification`, `reporting`) are scaffolded (POM only, single
   placeholder `Main.java`) and not yet implemented.
 
@@ -238,6 +243,10 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
 - Business lists (catalog, stock, sales, cash, suppliers, customers, and so on) also offer search (`q`).
 - **Temporary exception** (`docs/tickets/list-1.md`): `GET /api/users` returns the whole filtered list when `page`
   and `size` are both absent. Removed by `docs/tickets/list-2.md` once the front confirms. No other list may do this.
+
+**Personal data**
+- Never log it or put it in an error message. `logServerErrorDetail` is off in `bootstrap`, so that a refused
+  duplicate does not log the value (the PostgreSQL server log still holds it).
 
 **Validation messages** (`docs/tickets/validation-message-locale.md`)
 - Build each message from the constraint type with the pinned texts, never `getDefaultMessage()` or

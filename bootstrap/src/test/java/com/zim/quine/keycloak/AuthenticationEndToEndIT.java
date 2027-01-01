@@ -180,6 +180,29 @@ class AuthenticationEndToEndIT {
     refused(403, "ACCESS_DENIED",
         post("/api/users", manager, user(email("z"), "STAFF", hqA)));
 
+    // --- customers: the owner and the manager, never the staff
+    String newCustomer = "{\"name\":\"Awa\",\"phone\":\"+221 77 000 11 22\"}";
+    var customer = ok(201, post("/api/customers", manager, newCustomer));
+    assertThat(customer.get("code").asString()).isEqualTo("CLI-000001");
+    String customerPath =
+        "/api/customers/" + customer.get("customerId").asString();
+    ok(200, get(customerPath, ownerA));
+    refused(404, "CUSTOMER_NOT_FOUND", get(customerPath, ownerB));
+    refused(409, "CUSTOMER_PHONE_ALREADY_EXISTS",
+        post("/api/customers", ownerA, newCustomer));
+    refused(403, "ACCESS_DENIED", get("/api/customers", staff));
+    refused(403, "ACCESS_DENIED", get(customerPath, staff));
+    refused(403, "ACCESS_DENIED",
+        post("/api/customers", staff, newCustomer));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/customers", null));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/customers", admin));
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT u.email FROM customer.customers c "
+            + "JOIN identity.users u ON u.id = c.created_by "
+            + "WHERE c.id = ?::uuid",
+        String.class, customer.get("customerId").asString()))
+        .isEqualTo(managerEmail);
+
     assertThat(storeIds(staff)).containsExactly(second);
     ok(200, get("/api/organization", manager));
     refused(403, "ACCESS_DENIED", get("/api/organization", staff));
@@ -293,11 +316,14 @@ class AuthenticationEndToEndIT {
     refused(409, "ORGANIZATION_SUSPENDED",
         post("/api/users", ownerA, user(email("suspended"), "STAFF", hqA)));
     assertThat(get("/api/organization", ownerA).body()).contains("\"SUSPENDED\"");
+    refused(409, "ORGANIZATION_SUSPENDED", get("/api/customers", ownerA));
     // The accounts stay readable whatever the status.
     ok(200, get("/api/users", ownerA));
     refused(409, "ORGANIZATION_CANNOT_BE_REJECTED",
         post(platform + "/rejection", admin, "{\"reason\":\"x\"}"));
     ok(200, post(platform + "/reinstatement", admin, ""));
+    assertThat(ok(200, get("/api/customers", ownerA))
+        .get("totalElements").asInt()).isEqualTo(1);
     refused(409, "ORGANIZATION_ALREADY_ACTIVE",
         post(platform + "/reinstatement", admin, ""));
     assertThat(jdbcTemplate.queryForList(

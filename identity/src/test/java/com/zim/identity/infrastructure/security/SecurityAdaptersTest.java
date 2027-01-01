@@ -108,6 +108,21 @@ class SecurityAdaptersTest {
         .setAuthentication(converter.convert(jwt("sub-1", "x", "y")));
   }
 
+  @Test
+  void shouldGiveTheAuthenticatedUserAsActorAndFailClosed() {
+    assertThatThrownBy(() -> new IdentityCurrentActorProvider().currentActor())
+        .isInstanceOf(TenantNotResolvedException.class);
+
+    UserId user = UserId.generate();
+    when(resolve.handle(new IdentitySubject("sub-1"))).thenReturn(Optional.of(
+        new ResolvedSubject(user, tenant, Role.MANAGER, Set.of())));
+    SecurityContextHolder.getContext()
+        .setAuthentication(converter.convert(jwt("sub-1", "x", "y")));
+
+    assertThat(new IdentityCurrentActorProvider().currentActor().value())
+        .isEqualTo(user.value());
+  }
+
   private void knownAs(Role role) {
     when(resolve.handle(new IdentitySubject("sub-1"))).thenReturn(Optional.of(
         new ResolvedSubject(UserId.generate(), tenant, role, Set.of(store))));

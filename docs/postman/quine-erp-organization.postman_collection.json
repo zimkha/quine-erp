@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "606c13be-547c-4acd-b383-a9c2d7db439d",
     "name": "quine-erp — Organization API",
-    "description": "Test data and assertions for every endpoint: organization, users, platform administration and catalog.\n\n**Run the whole collection in order** (Collection Runner or newman). Each request stores the ids that later requests need.\n\n**Authentication:** every request but registration carries a Keycloak token. The collection gets them from the dev realms (password grant, dev-only clients). The tenant, stores and role come from the database, never from a header.\n\n**Run it** against `docker compose up`, giving the platform admin password you exported:\n`newman run docs/postman/quine-erp-organization.postman_collection.json -e docs/postman/quine-erp-local.postman_environment.json --env-var platformAdminPassword=\"$QUINE_PLATFORM_ADMIN_PASSWORD\"`\n\nThrowaway owner and member passwords are generated at each run, so none is stored in this file.\n\nClients must branch on `code` only. `message` is developer-facing English (T5f).",
+    "description": "Test data and assertions for every endpoint: organization, users, platform administration, catalog and customers.\n\n**Run the whole collection in order** (Collection Runner or newman). Each request stores the ids that later requests need.\n\n**Authentication:** every request but registration carries a Keycloak token. The collection gets them from the dev realms (password grant, dev-only clients). The tenant, stores and role come from the database, never from a header.\n\n**Run it** against `docker compose up`, giving the platform admin password you exported:\n`newman run docs/postman/quine-erp-organization.postman_collection.json -e docs/postman/quine-erp-local.postman_environment.json --env-var platformAdminPassword=\"$QUINE_PLATFORM_ADMIN_PASSWORD\"`\n\nThrowaway owner and member passwords are generated at each run, so none is stored in this file.\n\nClients must branch on `code` only. `message` is developer-facing English (T5f).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -5242,6 +5242,476 @@
           }
         }
       ]
+    },
+    {
+      "name": "11. Customers",
+      "item": [
+        {
+          "name": "Create → 201, code generated",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"normalised\", () => { const body = pm.response.json(); pm.expect(body.code).to.eql(\"CLI-000001\"); pm.expect(body.phone).to.eql(\"+221771234567\"); pm.expect(body.type).to.eql(\"INDIVIDUAL\"); pm.expect(body.status).to.eql(\"ACTIVE\"); });",
+                  "pm.collectionVariables.set(\"customerId\", pm.response.json().customerId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Awa Diop\", \"phone\": \"+221 77 123-45.67\", \"city\": \"Thiès\"}"
+            }
+          }
+        },
+        {
+          "name": "Same phone written another way → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is CUSTOMER_PHONE_ALREADY_EXISTS\", () => pm.expect(pm.response.json().code).to.eql(\"CUSTOMER_PHONE_ALREADY_EXISTS\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Autre\",\"phone\":\"00221771234567\"}"
+            }
+          }
+        },
+        {
+          "name": "Create a company with its own code → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"upper case\", () => { const body = pm.response.json(); pm.expect(body.code).to.eql(\"GROS-1\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Fall SARL\",\"type\":\"COMPANY\",\"code\":\"gros-1\"}"
+            }
+          }
+        },
+        {
+          "name": "Same code again → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is CUSTOMER_CODE_ALREADY_EXISTS\", () => pm.expect(pm.response.json().code).to.eql(\"CUSTOMER_CODE_ALREADY_EXISTS\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Autre\",\"code\":\"GROS-1\"}"
+            }
+          }
+        },
+        {
+          "name": "Reserved prefix → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"code is RESERVED_CUSTOMER_CODE\", () => pm.expect(pm.response.json().code).to.eql(\"RESERVED_CUSTOMER_CODE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Autre\",\"code\":\"CLI-9\"}"
+            }
+          }
+        },
+        {
+          "name": "Phone without country code → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"code is INVALID_PHONE\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_PHONE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Autre\",\"phone\":\"77 123 45 67\"}"
+            }
+          }
+        },
+        {
+          "name": "No name → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"code is VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Same phone in another tenant → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"own numbering\", () => { const body = pm.response.json(); pm.expect(body.code).to.eql(\"CLI-000001\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenC}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Awa Diop\", \"phone\": \"+221 77 123-45.67\", \"city\": \"Thiès\"}"
+            }
+          }
+        },
+        {
+          "name": "List → 200, sorted by name",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"the two of this tenant\", () => { const body = pm.response.json(); pm.expect(body.items.map(c => c.name)).to.eql([\"Awa Diop\",\"Fall SARL\"]); pm.expect(body.totalElements).to.eql(2); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers"
+          }
+        },
+        {
+          "name": "Search by national number → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"found\", () => { const body = pm.response.json(); pm.expect(body.items.map(c => c.name)).to.eql([\"Awa Diop\"]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers?q=77%20123%2045%2067"
+          }
+        },
+        {
+          "name": "Filter by city and type → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"found\", () => { const body = pm.response.json(); pm.expect(body.items).to.have.length(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers?city=thies&type=INDIVIDUAL"
+          }
+        },
+        {
+          "name": "Unknown status → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"code is VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers?status=DELETED"
+          }
+        },
+        {
+          "name": "Read one → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"same\", () => { const body = pm.response.json(); pm.expect(body.name).to.eql(\"Awa Diop\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers/{{customerId}}"
+          }
+        },
+        {
+          "name": "Another tenant's customer → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"code is CUSTOMER_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"CUSTOMER_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenC}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers/{{customerId}}"
+          }
+        },
+        {
+          "name": "Staff has no access → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"code is ACCESS_DENIED\", () => pm.expect(pm.response.json().code).to.eql(\"ACCESS_DENIED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers"
+          }
+        },
+        {
+          "name": "Closed organization → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is ORGANIZATION_CLOSED\", () => pm.expect(pm.response.json().code).to.eql(\"ORGANIZATION_CLOSED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers"
+          }
+        }
+      ]
     }
   ],
   "variable": [
@@ -5339,6 +5809,10 @@
     },
     {
       "key": "staleVersion",
+      "value": ""
+    },
+    {
+      "key": "customerId",
       "value": ""
     }
   ]

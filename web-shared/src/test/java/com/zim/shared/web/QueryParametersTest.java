@@ -32,6 +32,15 @@ class QueryParametersTest {
   }
 
   @Test
+  void shouldNameTheParameterAndApplyItsLimit() {
+    assertThat(QueryParameters.text("city", " Thies ", 100)).isEqualTo("Thies");
+    assertThatThrownBy(() -> QueryParameters.text("city", "a".repeat(101), 100))
+        .hasMessage("city: must be at most 100 characters");
+    assertThatThrownBy(() -> QueryParameters.text("city", "a\u0007b", 100))
+        .hasMessage("city: must be readable text");
+  }
+
+  @Test
   void shouldRefuseWithAFixedTextThatDoesNotEchoTheValue() {
     for (String value : new String[] {"0", "101", "abc-secret", "", "1.5"}) {
       assertThatThrownBy(() -> QueryParameters.integer("size", value, 1, 100))

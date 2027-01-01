@@ -3,11 +3,13 @@ package com.zim.quine.security;
 import com.zim.identity.application.handler.ResolveSubjectHandler;
 import com.zim.identity.application.port.StoreDirectory;
 import com.zim.identity.domain.repository.PlatformAdminRepository;
+import com.zim.identity.infrastructure.security.IdentityCurrentActorProvider;
 import com.zim.identity.infrastructure.security.IdentityCurrentPlatformAdminProvider;
 import com.zim.identity.infrastructure.security.IdentityCurrentStoreProvider;
 import com.zim.identity.infrastructure.security.IdentityCurrentTenantProvider;
 import com.zim.identity.infrastructure.security.PlatformSubjectAuthenticationConverter;
 import com.zim.identity.infrastructure.security.SubjectAuthenticationConverter;
+import com.zim.shared.actor.CurrentActorProvider;
 import com.zim.shared.store.CurrentStoreProvider;
 import com.zim.shared.tenant.CurrentPlatformAdminProvider;
 import com.zim.shared.tenant.CurrentTenantProvider;
@@ -113,6 +115,11 @@ public class SecurityConfiguration {
                 "/api/products/*/deactivation",
                 "/api/products/*/reactivation")
             .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.GET,
+                "/api/customers", "/api/customers/*")
+            .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.POST, "/api/customers")
+            .hasAnyRole(OWNER, MANAGER)
             // Closure, users, and anything not listed above.
             .anyRequest().hasRole(OWNER))
         .oauth2ResourceServer(server -> server
@@ -131,6 +138,11 @@ public class SecurityConfiguration {
   @Bean
   CurrentTenantProvider currentTenantProvider() {
     return new IdentityCurrentTenantProvider();
+  }
+
+  @Bean
+  CurrentActorProvider currentActorProvider() {
+    return new IdentityCurrentActorProvider();
   }
 
   @Bean
