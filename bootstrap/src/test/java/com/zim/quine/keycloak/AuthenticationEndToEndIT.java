@@ -293,6 +293,8 @@ class AuthenticationEndToEndIT {
     refused(409, "ORGANIZATION_SUSPENDED",
         post("/api/users", ownerA, user(email("suspended"), "STAFF", hqA)));
     assertThat(get("/api/organization", ownerA).body()).contains("\"SUSPENDED\"");
+    // The accounts stay readable whatever the status.
+    ok(200, get("/api/users", ownerA));
     refused(409, "ORGANIZATION_CANNOT_BE_REJECTED",
         post(platform + "/rejection", admin, "{\"reason\":\"x\"}"));
     ok(200, post(platform + "/reinstatement", admin, ""));
@@ -319,6 +321,10 @@ class AuthenticationEndToEndIT {
     ok(200, post(secondStore + "/deactivation", admin, ""));
     refused(409, "STORE_ALREADY_INACTIVE",
         post(secondStore + "/deactivation", admin, ""));
+    // An inactive store still filters the accounts attached to it.
+    assertThat(ok(200, get("/api/users?storeId=" + second, ownerA))
+        .get("items").valueStream()
+        .map(user -> user.get("email").asString())).containsExactly(emailA);
     ok(200, post(secondStore + "/reactivation", admin, ""));
     refused(409, "STORE_ALREADY_ACTIVE",
         post(secondStore + "/reactivation", admin, ""));

@@ -50,9 +50,10 @@ class TenantUserReaderAdapterIT extends PostgresIntegrationTest {
   @BeforeEach
   void setUp() {
     reader = new TenantUserReaderAdapter(users, memberships);
+    // Not inserted in the expected order: only the sort gives it.
+    UUID staff = user(tenant, "a_b", "STAFF", 2);
     UUID owner = user(tenant, "owner", "OWNER", 0);
     UUID diop = user(tenant, "awa.diop", "MANAGER", 1);
-    UUID staff = user(tenant, "a_b", "STAFF", 2);
     jdbc.update("UPDATE identity.users SET active = false WHERE id = ?", staff);
     attach(tenant, owner, storeOne, 1);
     attach(tenant, diop, storeOne, 1);
@@ -109,6 +110,15 @@ class TenantUserReaderAdapterIT extends PostgresIntegrationTest {
   }
 
   @Test
+  void shouldCountOnlyTheFilteredUsersOfAPage() {
+    // A full page: only then is the count query run.
+    UserPage first = find(null, null, null, storeTwo, new Paging(0, 1));
+
+    assertThat(names(first)).containsExactly("awa.diop");
+    assertThat(first.totalElements()).isEqualTo(2);
+  }
+
+  @Test
   void shouldAnswerTheSameForAnUnknownAndAForeignStore() {
     assertThat(find(null, null, null, UUID.randomUUID(), null))
         .isEqualTo(find(null, null, null, foreignStore, null))
@@ -126,6 +136,11 @@ class TenantUserReaderAdapterIT extends PostgresIntegrationTest {
         new ListUsersQuery(crowd, null, null, null, null, null));
     assertThat(whole.items()).hasSize(101);
     assertThat(whole.size()).isEqualTo(101);
+    // Equal dates: the database's order of ids decides.
+    assertThat(whole.items()).extracting(TenantUserResult::userId)
+        .containsExactlyElementsOf(jdbc.queryForList(
+            "SELECT id FROM identity.users WHERE tenant_id = ? ORDER BY id",
+            UUID.class, crowd.value()));
 
     List<TenantUserResult> paged = new ArrayList<>();
     for (int page = 0; page < 3; page++) {
