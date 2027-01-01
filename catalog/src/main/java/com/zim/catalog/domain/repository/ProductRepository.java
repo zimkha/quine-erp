@@ -16,6 +16,14 @@ public interface ProductRepository {
    */
   void add(Product product);
 
+  /**
+   * Saves a changed product and returns it with its new version.
+   *
+   * Fails as a concurrent modification if the stored product is no longer
+   * the version that was read.
+   */
+  Product update(Product product);
+
   Optional<Product> findById(TenantId tenantId, ProductId productId);
 
   boolean existsBySku(TenantId tenantId, Sku sku);

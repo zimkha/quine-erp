@@ -1,8 +1,11 @@
 package com.zim.catalog.infrastructure.configuration;
 
 import com.zim.catalog.application.handler.CreateProductHandler;
+import com.zim.catalog.application.handler.DeactivateProductHandler;
 import com.zim.catalog.application.handler.GetProductHandler;
 import com.zim.catalog.application.handler.ListProductsHandler;
+import com.zim.catalog.application.handler.ReactivateProductHandler;
+import com.zim.catalog.application.handler.UpdateProductHandler;
 import com.zim.catalog.application.port.ClockProvider;
 import com.zim.catalog.application.port.DomainEventPublisher;
 import com.zim.catalog.application.port.EventIdGenerator;
@@ -122,6 +125,54 @@ public class CatalogConfiguration {
         new ListProductsHandler(productReader, tenantActivity),
         transactionManager,
         snapshot);
+  }
+
+  @Bean
+  UpdateProductHandler updateProductHandler(
+      ProductRepository productRepository,
+      TenantActivity tenantActivity,
+      EventIdGenerator catalogEventIdGenerator,
+      ClockProvider catalogClockProvider,
+      DomainEventPublisher catalogDomainEventPublisher,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new UpdateProductHandler(productRepository, tenantActivity,
+            catalogEventIdGenerator, catalogClockProvider,
+            catalogDomainEventPublisher),
+        transactionManager);
+  }
+
+  @Bean
+  DeactivateProductHandler deactivateProductHandler(
+      ProductRepository productRepository,
+      TenantActivity tenantActivity,
+      EventIdGenerator catalogEventIdGenerator,
+      ClockProvider catalogClockProvider,
+      DomainEventPublisher catalogDomainEventPublisher,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new DeactivateProductHandler(productRepository, tenantActivity,
+            catalogEventIdGenerator, catalogClockProvider,
+            catalogDomainEventPublisher),
+        transactionManager);
+  }
+
+  @Bean
+  ReactivateProductHandler reactivateProductHandler(
+      ProductRepository productRepository,
+      TenantActivity tenantActivity,
+      EventIdGenerator catalogEventIdGenerator,
+      ClockProvider catalogClockProvider,
+      DomainEventPublisher catalogDomainEventPublisher,
+      PlatformTransactionManager transactionManager
+  ) {
+    return transactional(
+        new ReactivateProductHandler(productRepository, tenantActivity,
+            catalogEventIdGenerator, catalogClockProvider,
+            catalogDomainEventPublisher),
+        transactionManager);
   }
 
   private static <T> T transactional(

@@ -1,15 +1,15 @@
 package com.zim.quine.security;
 
-import com.zim.identity.infrastructure.security.IdentityCurrentPlatformAdminProvider;
-import com.zim.shared.tenant.CurrentPlatformAdminProvider;
 import com.zim.identity.application.handler.ResolveSubjectHandler;
 import com.zim.identity.application.port.StoreDirectory;
 import com.zim.identity.domain.repository.PlatformAdminRepository;
+import com.zim.identity.infrastructure.security.IdentityCurrentPlatformAdminProvider;
 import com.zim.identity.infrastructure.security.IdentityCurrentStoreProvider;
 import com.zim.identity.infrastructure.security.IdentityCurrentTenantProvider;
 import com.zim.identity.infrastructure.security.PlatformSubjectAuthenticationConverter;
 import com.zim.identity.infrastructure.security.SubjectAuthenticationConverter;
 import com.zim.shared.store.CurrentStoreProvider;
+import com.zim.shared.tenant.CurrentPlatformAdminProvider;
 import com.zim.shared.tenant.CurrentTenantProvider;
 import com.zim.shared.tenant.TenantNotResolvedException;
 import jakarta.servlet.DispatcherType;
@@ -103,6 +103,12 @@ public class SecurityConfiguration {
             .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/*")
             .hasAnyRole(OWNER, MANAGER)
             .requestMatchers(HttpMethod.POST, "/api/products")
+            .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.PUT, "/api/products/*")
+            .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.POST,
+                "/api/products/*/deactivation",
+                "/api/products/*/reactivation")
             .hasAnyRole(OWNER, MANAGER)
             // Closure, users, and anything not listed above.
             .anyRequest().hasRole(OWNER))

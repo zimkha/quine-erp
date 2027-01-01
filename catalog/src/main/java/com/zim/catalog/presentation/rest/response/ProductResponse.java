@@ -12,11 +12,13 @@ public record ProductResponse(
     String description,
     String unit,
     String status,
-    Instant createdAt
+    Instant createdAt,
+    long version
 ) {
 
   public static ProductResponse from(ProductResult result) {
     return new ProductResponse(result.productId(), result.sku(), result.name(),
-        result.description(), result.unit(), result.status(), result.createdAt());
+        result.description(), result.unit(), result.status(), result.createdAt(),
+        result.version());
   }
 }

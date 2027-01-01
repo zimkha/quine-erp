@@ -1,5 +1,13 @@
 package com.zim.catalog.application.query;
 
+import com.zim.catalog.domain.model.ProductStatus;
 import com.zim.shared.domain.TenantId;
 
-public record ListProductsQuery(TenantId tenantId, int page, int size) {}
+/** {@code text} and {@code status} are filters, null when not asked for. */
+public record ListProductsQuery(
+    TenantId tenantId,
+    String text,
+    ProductStatus status,
+    int page,
+    int size
+) {}

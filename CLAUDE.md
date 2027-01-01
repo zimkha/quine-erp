@@ -96,6 +96,8 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
 - **`catalog`** holds the tenant's products (common to all its stores), in its own `catalog` schema:
   `POST`/`GET /api/products` and `GET /api/products/{id}` (`OWNER`, `MANAGER`), only while the organization is
   `ACTIVE` (its `TenantActivity` port, implemented in `bootstrap`). The SKU is unique per tenant and immutable.
+  `PUT /api/products/{id}`, `POST .../deactivation` and `.../reactivation`; the list takes `q` (SKU or name,
+  ignoring case and accents, through the SQL function `catalog.search_key`) and `status`.
   Next slices: `docs/tickets/catalog-C1.md`.
 - The other business modules (`customer`, `supplier`, `inventory`,
   `purchasing`, `sales`, `cash`, `notification`, `reporting`) are scaffolded (POM only, single
@@ -201,6 +203,10 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
   domain rules as the tenant; only the platform can reactivate) and searches the list (`q`, `countsByStatus`).
 
 **Errors** (`docs/tickets/endpoints-T5.md`, shared contract)
+- A resource two users can edit exposes `version` in every response; the replacing `PUT` sends it back in the body
+  (`@NotNull Long version`, no `ETag`/`If-Match`). The aggregate refuses a stale one with 409
+  `CONCURRENT_MODIFICATION`; JPA `@Version` covers concurrent writes. State actions take no version
+  and increment it (`docs/tickets/catalog-C2.md`).
 - Step order: request validation (400), tenant (401), then in the handler: ownership (404), value
   objects (422), business rules (409). Body: `ApiErrorResponse {code, message, timestamp}`.
 - `message` is developer-facing English. Clients branch on `code` only; `Accept-Language` is ignored.

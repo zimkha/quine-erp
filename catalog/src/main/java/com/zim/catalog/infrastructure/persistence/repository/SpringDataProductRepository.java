@@ -4,7 +4,10 @@ import com.zim.catalog.infrastructure.persistence.entity.ProductEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -16,5 +19,26 @@ public interface SpringDataProductRepository
 
   boolean existsByTenantIdAndSku(UUID tenantId, String sku);
 
-  Page<ProductEntity> findByTenantId(UUID tenantId, Pageable pageable);
+  Page<ProductEntity> findByTenantIdAndStatusIn(
+      UUID tenantId, Collection<String> statuses, Pageable pageable);
+
+  /**
+   * SKU or name containing the text, whatever case and accents. {@code strpos}:
+   * {@code %} and {@code _} are ordinary characters. A text of accents only
+   * matches nothing. The pageable must be unsorted.
+   */
+  @Query(value = "select p.* from catalog.products p" + SEARCH + " order by p.sku",
+      countQuery = "select count(*) from catalog.products p" + SEARCH,
+      nativeQuery = true)
+  Page<ProductEntity> search(
+      @Param("tenantId") UUID tenantId,
+      @Param("statuses") Collection<String> statuses,
+      @Param("text") String text,
+      Pageable pageable);
+
+  String SEARCH = " where p.tenant_id = :tenantId"
+      + " and p.status in (:statuses)"
+      + " and catalog.search_key(:text) <> ''"
+      + " and (strpos(lower(p.sku), catalog.search_key(:text)) > 0"
+      + " or strpos(p.name_search, catalog.search_key(:text)) > 0)";
 }
