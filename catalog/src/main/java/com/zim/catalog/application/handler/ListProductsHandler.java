@@ -22,6 +22,6 @@ public class ListProductsHandler {
   public ProductPage handle(ListProductsQuery query) {
     tenantActivity.requireActive(query.tenantId());
     return products.findPage(query.tenantId(), query.text(), query.status(),
-        query.page(), query.size());
+        query.unit(), query.page(), query.size());
   }
 }

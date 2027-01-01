@@ -88,7 +88,8 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   through the `IdentityProviderAccounts` port (deleted again if the transaction does not commit; a Keycloak failure
   is 503 `IDENTITY_PROVIDER_UNAVAILABLE`). Registration creates the owner in the registration transaction;
   `POST /api/users` lets the owner add `MANAGER` and `STAFF` users, `POST /api/users/{id}/stores` attaches them,
-  `GET /api/users` lists the tenant's users with their stores (owner only). The owner changes a role
+  `GET /api/users` lists the tenant's users with their stores (owner only); it takes `q` (e-mail,
+  ignoring case and accents), `role`, `active` and `storeId` (users attached to that store). The owner changes a role
   (`PUT /api/users/{id}/role`) and deactivates or reactivates an account; the owner's own account is untouchable. A
   deactivated user is refused from the next request (401), cannot be attached to a store, and keeps their Keycloak
   account. `GET /api/me` and `/api/me/stores` are user-scoped. `identity` sees stores only through its
@@ -97,7 +98,7 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   `POST`/`GET /api/products` and `GET /api/products/{id}` (`OWNER`, `MANAGER`), only while the organization is
   `ACTIVE` (its `TenantActivity` port, implemented in `bootstrap`). The SKU is unique per tenant and immutable.
   `PUT /api/products/{id}`, `POST .../deactivation` and `.../reactivation`; the list takes `q` (SKU or name,
-  ignoring case and accents, through the SQL function `catalog.search_key`) and `status`.
+  ignoring case and accents, through the SQL function `catalog.search_key`), `status` and `unit`.
   `POST /api/products/imports` and `.../preview` create products in bulk from a CSV (`multipart/form-data`, part
   `file`; UTF-8, at most 5 000 rows and 5 MB): all or nothing, existing SKUs skipped (`docs/tickets/catalog-C8.md`).
   Next slices: `docs/tickets/catalog-C1.md`.
@@ -235,6 +236,8 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
 - Every endpoint returning a list is paginated: `page` and `size` (default 0 and 20, at most 100), response
   `{items, page, size, totalElements}`, parameters read with `QueryParameters` (`web-shared`).
 - Business lists (catalog, stock, sales, cash, suppliers, customers, and so on) also offer search (`q`).
+- **Temporary exception** (`docs/tickets/list-1.md`): `GET /api/users` returns the whole filtered list when `page`
+  and `size` are both absent. Removed by `docs/tickets/list-2.md` once the front confirms. No other list may do this.
 
 **Validation messages** (`docs/tickets/validation-message-locale.md`)
 - Build each message from the constraint type with the pinned texts, never `getDefaultMessage()` or

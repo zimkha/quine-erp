@@ -13,6 +13,7 @@ import com.zim.catalog.application.handler.UpdateProductHandler;
 import com.zim.catalog.application.query.GetProductQuery;
 import com.zim.catalog.application.query.ListProductsQuery;
 import com.zim.catalog.domain.model.ProductStatus;
+import com.zim.catalog.domain.valueobject.UnitOfMeasure;
 import com.zim.catalog.presentation.rest.request.CreateProductRequest;
 import com.zim.catalog.presentation.rest.request.UpdateProductRequest;
 import com.zim.catalog.presentation.rest.response.ProductListResponse;
@@ -43,7 +44,6 @@ public class ProductController {
 
   private static final int MAX_SIZE = 100;
   private static final int MAX_PAGE = 1_000_000;
-  private static final int MAX_QUERY = 200;
 
   private final CreateProductHandler create;
   private final GetProductHandler get;
@@ -85,13 +85,15 @@ public class ProductController {
   public ProductListResponse list(
       @RequestParam(name = "q", required = false) String q,
       @RequestParam(name = "status", required = false) String status,
+      @RequestParam(name = "unit", required = false) String unit,
       @RequestParam(name = "page", defaultValue = "0") String page,
       @RequestParam(name = "size", defaultValue = "20") String size
   ) {
     return ProductListResponse.from(list.handle(new ListProductsQuery(
         currentTenant.currentTenant(),
-        text(q),
+        QueryParameters.text(q),
         status(status),
+        unit(unit),
         QueryParameters.integer("page", page, 0, MAX_PAGE),
         QueryParameters.integer("size", size, 1, MAX_SIZE))));
   }
@@ -135,18 +137,14 @@ public class ProductController {
             new InvalidQueryParameterException("status: unknown value"));
   }
 
-  private static String text(String value) {
-    if (value == null || value.isBlank()) {
+  private static UnitOfMeasure unit(String value) {
+    if (value == null) {
       return null;
     }
-    String text = value.strip();
-    if (text.chars().anyMatch(Character::isISOControl)) {
-      throw new InvalidQueryParameterException("q: must be readable text");
-    }
-    if (text.length() > MAX_QUERY) {
-      throw new InvalidQueryParameterException(
-          "q: must be at most " + MAX_QUERY + " characters");
-    }
-    return text;
+    return Arrays.stream(UnitOfMeasure.values())
+        .filter(unit -> unit.name().equals(value))
+        .findFirst()
+        .orElseThrow(() ->
+            new InvalidQueryParameterException("unit: unknown value"));
   }
 }

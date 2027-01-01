@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import com.zim.identity.infrastructure.persistence.entity.UserEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -12,7 +13,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface SpringDataUserRepository
-    extends JpaRepository<UserEntity, UUID> {
+    extends JpaRepository<UserEntity, UUID>,
+    JpaSpecificationExecutor<UserEntity> {
 
   /**
    * The unique index is on {@code lower(email)}, so the comparison is on
@@ -26,8 +28,6 @@ public interface SpringDataUserRepository
 
   List<UserEntity> findByTenantIdInAndRole(
       Collection<UUID> tenantIds, String role);
-
-  List<UserEntity> findByTenantIdOrderByCreatedAtAscIdAsc(UUID tenantId);
 
   /** A deactivated user is nobody: their token opens nothing. */
   @Query("select e from UserEntity e "

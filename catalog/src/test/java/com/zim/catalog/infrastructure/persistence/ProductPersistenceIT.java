@@ -68,11 +68,11 @@ class ProductPersistenceIT extends PostgresIntegrationTest {
     repository().add(product(TenantId.generate(), "A0"));
     var reader = new ProductReaderAdapter(springData, mapper);
 
-    ProductPage first = reader.findPage(tenant, null, null, 0, 2);
+    ProductPage first = reader.findPage(tenant, null, null, null, 0, 2);
     assertThat(first.items()).extracting(ProductResult::sku)
         .containsExactly("A-2", "A1");
     assertThat(first.totalElements()).isEqualTo(3);
-    assertThat(reader.findPage(tenant, null, null, 5, 2).items()).isEmpty();
+    assertThat(reader.findPage(tenant, null, null, null, 5, 2).items()).isEmpty();
   }
 
   @Test
@@ -132,13 +132,13 @@ class ProductPersistenceIT extends PostgresIntegrationTest {
     assertThat(skus(tenant, "\u0301", null)).isEmpty();
     assertThat(skus(tenant, "e", ProductStatus.INACTIVE)).isEmpty();
     var page = new ProductReaderAdapter(springData, mapper)
-        .findPage(tenant, "e", ProductStatus.ACTIVE, 1, 2);
+        .findPage(tenant, "e", ProductStatus.ACTIVE, null, 1, 2);
     assertThat(page.totalElements()).isEqualTo(3);
     assertThat(page.items()).extracting(ProductResult::sku)
         .containsExactly("OEU-1");
     // A full page: only then is the count query run.
     assertThat(new ProductReaderAdapter(springData, mapper)
-        .findPage(tenant, "e", ProductStatus.ACTIVE, 0, 1).totalElements())
+        .findPage(tenant, "e", ProductStatus.ACTIVE, null, 0, 1).totalElements())
         .isEqualTo(3);
   }
 
@@ -156,6 +156,34 @@ class ProductPersistenceIT extends PostgresIntegrationTest {
     assertThat(skus(tenant, "sac de ciment fin", null)).containsExactly("D");
   }
 
+  @Test
+  void shouldFilterByUnitWithAndWithoutTextAndCountThem() {
+    TenantId tenant = TenantId.generate();
+    sold(tenant, "A", UnitOfMeasure.KG);
+    sold(tenant, "B", UnitOfMeasure.BAG);
+    sold(tenant, "C", UnitOfMeasure.KG);
+    sold(TenantId.generate(), "D", UnitOfMeasure.LITRE);
+    var reader = new ProductReaderAdapter(springData, mapper);
+
+    for (String text : new String[] {null, "ciment"}) {
+      // A full page: only then is the count query run.
+      ProductPage kg = reader.findPage(tenant, text, ProductStatus.ACTIVE,
+          UnitOfMeasure.KG, 0, 1);
+      assertThat(kg.items()).extracting(ProductResult::sku).containsExactly("A");
+      assertThat(kg.totalElements()).isEqualTo(2);
+      assertThat(reader.findPage(tenant, text, ProductStatus.INACTIVE,
+          UnitOfMeasure.KG, 0, 20).items()).isEmpty();
+      assertThat(reader.findPage(tenant, text, null,
+          UnitOfMeasure.LITRE, 0, 20).totalElements()).isZero();
+    }
+  }
+
+  private void sold(TenantId tenant, String sku, UnitOfMeasure unit) {
+    repository().add(Product.create(new ProductId(UUID.randomUUID()), tenant,
+        new Sku(sku), new ProductName("Ciment"), null, unit,
+        UUID.randomUUID(), Instant.now()));
+  }
+
   private void named(TenantId tenant, String sku, String name) {
     repository().add(Product.create(new ProductId(UUID.randomUUID()), tenant,
         new Sku(sku), new ProductName(name), null, UnitOfMeasure.BAG,
@@ -166,7 +194,7 @@ class ProductPersistenceIT extends PostgresIntegrationTest {
       TenantId tenant, String text, ProductStatus status
   ) {
     return new ProductReaderAdapter(springData, mapper)
-        .findPage(tenant, text, status, 0, 20).items().stream()
+        .findPage(tenant, text, status, null, 0, 20).items().stream()
         .map(ProductResult::sku).toList();
   }
 
