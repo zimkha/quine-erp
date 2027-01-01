@@ -104,6 +104,9 @@ public class SecurityConfiguration {
             .hasAnyRole(OWNER, MANAGER)
             .requestMatchers(HttpMethod.POST, "/api/products")
             .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.POST,
+                "/api/products/imports", "/api/products/imports/preview")
+            .hasAnyRole(OWNER, MANAGER)
             .requestMatchers(HttpMethod.PUT, "/api/products/*")
             .hasAnyRole(OWNER, MANAGER)
             .requestMatchers(HttpMethod.POST,

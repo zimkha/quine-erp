@@ -6,12 +6,12 @@ import java.util.Objects;
 
 public record ProductDescription(String value) {
 
-  private static final int MAX = 2000;
+  public static final int MAX_LENGTH = 2000;
 
   public ProductDescription {
     Objects.requireNonNull(value, "Product description cannot be null");
     value = value.strip();
-    if (value.isEmpty() || value.length() > MAX
+    if (value.isEmpty() || value.length() > MAX_LENGTH
         || value.chars().anyMatch(ProductDescription::isForbidden)
         || TextRules.hasUnpairedSurrogate(value)) {
       throw new InvalidValueException("INVALID_PRODUCT_DESCRIPTION",

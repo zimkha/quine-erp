@@ -16,6 +16,7 @@ import com.zim.catalog.infrastructure.persistence.repository.SpringDataProductRe
 import com.zim.catalog.infrastructure.persistence.support.PostgresIntegrationTest;
 import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.TenantId;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,6 +33,9 @@ class ProductPersistenceIT extends PostgresIntegrationTest {
 
   @Autowired
   SpringDataProductRepository springData;
+
+  @Autowired
+  EntityManager entityManager;
 
   @Autowired
   JdbcTemplate jdbc;
@@ -191,7 +195,7 @@ class ProductPersistenceIT extends PostgresIntegrationTest {
   }
 
   private ProductRepositoryAdapter repository() {
-    return new ProductRepositoryAdapter(springData, mapper);
+    return new ProductRepositoryAdapter(springData, mapper, entityManager);
   }
 
   private static Product product(TenantId tenant, String sku) {

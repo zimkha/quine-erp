@@ -6,12 +6,12 @@ import java.util.Objects;
 
 public record ProductName(String value) {
 
-  private static final int MAX = 200;
+  public static final int MAX_LENGTH = 200;
 
   public ProductName {
     Objects.requireNonNull(value, "Product name cannot be null");
     value = value.strip();
-    if (value.isEmpty() || value.length() > MAX
+    if (value.isEmpty() || value.length() > MAX_LENGTH
         || value.chars().anyMatch(Character::isISOControl)
         || TextRules.hasUnpairedSurrogate(value)) {
       throw new InvalidValueException("INVALID_PRODUCT_NAME",

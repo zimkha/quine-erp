@@ -10,31 +10,67 @@ import com.zim.catalog.infrastructure.persistence.mapper.ProductPersistenceMappe
 import com.zim.catalog.infrastructure.persistence.repository.SpringDataProductRepository;
 import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.TenantId;
+import jakarta.persistence.EntityManager;
+import org.hibernate.Session;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
+import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 public class ProductRepositoryAdapter implements ProductRepository {
 
   private static final String UNIQUE_SKU_CONSTRAINT = "uk_products_tenant_sku";
 
+  private static final int BATCH_SIZE = 500;
+
   private final SpringDataProductRepository repository;
   private final ProductPersistenceMapper mapper;
+  private final EntityManager entityManager;
 
   public ProductRepositoryAdapter(
-      SpringDataProductRepository repository, ProductPersistenceMapper mapper
+      SpringDataProductRepository repository, ProductPersistenceMapper mapper,
+      EntityManager entityManager
   ) {
+    this.entityManager = Objects.requireNonNull(entityManager);
     this.repository = Objects.requireNonNull(repository);
     this.mapper = Objects.requireNonNull(mapper);
   }
 
   @Override
   public void add(Product product) {
+    save(() -> repository.saveAndFlush(mapper.toEntity(product)));
+  }
+
+  @Override
+  public void addAll(Collection<Product> products) {
+    // One flush in JDBC batches: a flush per product grows quadratically.
+    entityManager.unwrap(Session.class).setJdbcBatchSize(BATCH_SIZE);
+    save(() -> {
+      repository.saveAll(products.stream().map(mapper::toEntity).toList());
+      repository.flush();
+    });
+  }
+
+  @Override
+  public Set<Sku> findExistingSkus(TenantId tenantId, Collection<Sku> skus) {
+    if (skus.isEmpty()) {
+      return Set.of();
+    }
+    return repository
+        .findSkus(tenantId.value(), skus.stream().map(Sku::value).toList())
+        .stream()
+        .map(Sku::new)
+        .collect(Collectors.toSet());
+  }
+
+  private void save(Runnable write) {
     try {
-      repository.saveAndFlush(mapper.toEntity(product));
+      write.run();
     } catch (DataIntegrityViolationException exception) {
       // Two creations at once: the constraint is what decides.
       if (violates(exception, UNIQUE_SKU_CONSTRAINT)) {

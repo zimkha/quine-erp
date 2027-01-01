@@ -427,15 +427,40 @@ class AuthenticationEndToEndIT {
     ok(200, post(productPath + "/reactivation", manager, ""));
     refused(401, "TENANT_NOT_RESOLVED", get("/api/products", admin));
 
+    // Bulk import, on a real server: the size limits only exist there.
+    String imports = "/api/products/imports";
+    String file = "sku;name;unit\nIMP-1;Sable;KG\nFER-10;Fer;METRE\n";
+    refused(403, "ACCESS_DENIED", upload(imports, staff, file));
+    refused(401, "TENANT_NOT_RESOLVED", upload(imports, null, file));
+    assertThat(ok(200, upload(imports + "/preview", manager, file))
+        .get("createdCount").asInt()).isEqualTo(1);
+    assertThat(ok(200, upload(imports, manager, file))
+        .get("skippedCount").asInt()).isEqualTo(1);
+    assertThat(ok(200, upload(imports, ownerA, file))
+        .get("createdCount").asInt()).isZero();
+    refused(400, "VALIDATION_FAILED", post(imports, ownerA, "{}"));
+    refused(422, "IMPORT_HAS_INVALID_ROWS",
+        upload(imports, ownerA, "sku;name;unit\na;n;TON\n"));
+    // Just under 5 MB is accepted: Spring's own default would stop at 1 MB.
+    assertThat(ok(200, upload(imports + "/preview", ownerA,
+        "sku;name;unit\nBIG-1;n;BAG\n" + "\n".repeat(4_900_000)))
+        .get("createdCount").asInt()).isEqualTo(1);
+    // Over 5 MB for the file, then over 6 MB for the request.
+    for (int megabytes : new int[] {5, 7}) {
+      refused(413, "IMPORT_FILE_TOO_LARGE",
+          upload(imports, ownerA, "x".repeat(megabytes * 1024 * 1024 + 1)));
+    }
+
     ok(200, post("/api/platform/organizations/" + a + "/suspension", admin,
         "{\"reason\":\"test\"}"));
     refused(409, "ORGANIZATION_SUSPENDED", get(productPath, ownerA));
+    refused(409, "ORGANIZATION_SUSPENDED", upload(imports, ownerA, file));
     refused(409, "ORGANIZATION_SUSPENDED", put(productPath, ownerA, change));
     refused(409, "ORGANIZATION_SUSPENDED",
         post(productPath + "/deactivation", ownerA, ""));
     ok(200, post("/api/platform/organizations/" + a + "/reinstatement", admin, ""));
     assertThat(ok(200, get("/api/products", ownerA)).get("totalElements").asInt())
-        .isEqualTo(2);
+        .isEqualTo(3);
   }
 
   @Test
@@ -537,6 +562,22 @@ class AuthenticationEndToEndIT {
   private HttpResponse<String> put(String path, String token, String body)
       throws Exception {
     return send("PUT", path, token, body);
+  }
+
+  private HttpResponse<String> upload(String path, String token, String content)
+      throws Exception {
+    String body = "--boundary\r\n"
+        + "Content-Disposition: form-data; name=\"file\"; filename=\"p.csv\"\r\n"
+        + "Content-Type: text/csv\r\n\r\n"
+        + content + "\r\n--boundary--\r\n";
+    HttpRequest.Builder request = HttpRequest
+        .newBuilder(URI.create("http://localhost:" + port + path))
+        .header("Content-Type", "multipart/form-data; boundary=boundary")
+        .POST(HttpRequest.BodyPublishers.ofString(body));
+    if (token != null) {
+      request.header("Authorization", "Bearer " + token);
+    }
+    return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
 
   private HttpResponse<String> send(

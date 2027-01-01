@@ -4752,6 +4752,287 @@
           }
         }
       ]
+    },
+    {
+      "name": "10b. Catalog — import (files in docs/postman/files, Newman: --working-dir)",
+      "item": [
+        {
+          "name": "Preview → 200, nothing written",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"2 created, 0 skipped, 0 in error\", () => { const body = pm.response.json(); pm.expect([body.createdCount, body.skippedCount, body.errorCount]).to.eql([2, 0, 0]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/imports/preview",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "import-ok.csv"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Import → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"2 created, 0 skipped, 0 in error\", () => { const body = pm.response.json(); pm.expect([body.createdCount, body.skippedCount, body.errorCount]).to.eql([2, 0, 0]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/imports",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "import-ok.csv"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Same file again → all skipped",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"0 created, 2 skipped, 0 in error\", () => { const body = pm.response.json(); pm.expect([body.createdCount, body.skippedCount, body.errorCount]).to.eql([0, 2, 0]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/imports",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "import-ok.csv"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Preview of invalid rows → 200 with the errors",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"1 created, 0 skipped, 1 in error\", () => { const body = pm.response.json(); pm.expect([body.createdCount, body.skippedCount, body.errorCount]).to.eql([1, 0, 1]); });",
+                  "pm.test(\"row 3, sku and unit\", () => { const body = pm.response.json(); pm.expect(body.errors.map(e => e.row + \":\" + e.code)).to.eql([\"3:INVALID_SKU\", \"3:INVALID_UNIT\"]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/imports/preview",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "import-invalid-rows.csv"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Import of invalid rows → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"code is IMPORT_HAS_INVALID_ROWS\", () => pm.expect(pm.response.json().code).to.eql(\"IMPORT_HAS_INVALID_ROWS\"));",
+                  "pm.test(\"errors listed\", () => { const body = pm.response.json(); pm.expect(body.errors).to.have.length(2); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/imports",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "import-invalid-rows.csv"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unknown column → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"code is IMPORT_INVALID_HEADER\", () => pm.expect(pm.response.json().code).to.eql(\"IMPORT_INVALID_HEADER\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/imports",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "import-bad-header.csv"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "No file → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"code is VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/imports",
+            "body": {
+              "mode": "formdata",
+              "formdata": []
+            }
+          }
+        },
+        {
+          "name": "Staff cannot import → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"code is ACCESS_DENIED\", () => pm.expect(pm.response.json().code).to.eql(\"ACCESS_DENIED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/imports",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "import-ok.csv"
+                }
+              ]
+            }
+          }
+        }
+      ]
     }
   ],
   "variable": [

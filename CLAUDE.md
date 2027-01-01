@@ -98,6 +98,8 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   `ACTIVE` (its `TenantActivity` port, implemented in `bootstrap`). The SKU is unique per tenant and immutable.
   `PUT /api/products/{id}`, `POST .../deactivation` and `.../reactivation`; the list takes `q` (SKU or name,
   ignoring case and accents, through the SQL function `catalog.search_key`) and `status`.
+  `POST /api/products/imports` and `.../preview` create products in bulk from a CSV (`multipart/form-data`, part
+  `file`; UTF-8, at most 5 000 rows and 5 MB): all or nothing, existing SKUs skipped (`docs/tickets/catalog-C8.md`).
   Next slices: `docs/tickets/catalog-C1.md`.
 - The other business modules (`customer`, `supplier`, `inventory`,
   `purchasing`, `sales`, `cash`, `notification`, `reporting`) are scaffolded (POM only, single
@@ -223,6 +225,11 @@ explains why. Full list and rationale: `docs/tickets/cross-module-conventions-T6
   and handles only the exceptions its module owns, so each exception type has exactly one advice (the first
   advice with a matching handler wins, even over a more specific one later). Every slice or IT that imports a
   controller also imports `WebSharedConfiguration`, and `bootstrap` imports it once.
+
+**Uploads** (`docs/tickets/catalog-C8.md`)
+- Limits are in `bootstrap`'s `application.yaml` and apply to every upload. The generic advice answers 413
+  `IMPORT_FILE_TOO_LARGE` and 400 `VALIDATION_FAILED` for a broken multipart request (no module advice can see
+  them). `IMPORT_HAS_INVALID_ROWS` is the one error body with an extra field, `errors`.
 
 **Lists**
 - Every endpoint returning a list is paginated: `page` and `size` (default 0 and 20, at most 100), response

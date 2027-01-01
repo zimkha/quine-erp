@@ -22,6 +22,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 
 import java.util.UUID;
 
@@ -168,6 +170,19 @@ class GenericExceptionAdviceTest {
         503, "PROBE_UNAVAILABLE", "The probe dependency is unavailable");
   }
 
+  @Test
+  void shouldAnswer413ForAnUploadOverTheLimit() throws Exception {
+    expectError(mockMvc.perform(get("/api/test/probe/upload-too-large")),
+        413, "IMPORT_FILE_TOO_LARGE", "The uploaded file is too large");
+  }
+
+  @Test
+  void shouldAnswer400ForAnUnusableUpload() throws Exception {
+    expectError(mockMvc.perform(get("/api/test/probe/upload")),
+        400, "VALIDATION_FAILED",
+        "A non-empty multipart 'file' part is required");
+  }
+
   private static void expectError(
       ResultActions result,
       int status,
@@ -270,6 +285,16 @@ class GenericExceptionAdviceTest {
     String locking() {
       throw new OptimisticLockingFailureException(
           "select version from probe_table where id = 1");
+    }
+
+    @GetMapping("/api/test/probe/upload-too-large")
+    String uploadTooLarge() {
+      throw new MaxUploadSizeExceededException(1);
+    }
+
+    @GetMapping("/api/test/probe/upload")
+    String upload() {
+      throw new MultipartException("probe-secret boundary");
     }
 
     @GetMapping("/api/test/probe/integrity")

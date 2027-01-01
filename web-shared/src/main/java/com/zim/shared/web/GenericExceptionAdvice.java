@@ -1,11 +1,11 @@
 package com.zim.shared.web;
 
-import com.zim.shared.tenant.PlatformAdminNotResolvedException;
 import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.DomainException;
 import com.zim.shared.error.DependencyUnavailableException;
 import com.zim.shared.store.StoreNotFoundException;
 import com.zim.shared.store.StoreNotSelectedException;
+import com.zim.shared.tenant.PlatformAdminNotResolvedException;
 import com.zim.shared.tenant.TenantNotResolvedException;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -18,6 +18,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 
 import java.time.Instant;
 import java.util.stream.Collectors;
@@ -96,6 +98,32 @@ public class GenericExceptionAdvice {
         HttpStatus.BAD_REQUEST,
         "VALIDATION_FAILED",
         "Request body is missing or malformed"
+    );
+  }
+
+  /**
+   * An upload over the configured size. Thrown before a handler is chosen, so
+   * no module advice can see it; the only uploads are imports.
+   */
+  @ExceptionHandler(MaxUploadSizeExceededException.class)
+  public ResponseEntity<ApiErrorResponse> handleUploadTooLarge(
+      MaxUploadSizeExceededException exception
+  ) {
+    return error(
+        HttpStatus.CONTENT_TOO_LARGE,
+        "IMPORT_FILE_TOO_LARGE",
+        "The uploaded file is too large"
+    );
+  }
+
+  @ExceptionHandler(MultipartException.class)
+  public ResponseEntity<ApiErrorResponse> handleInvalidUpload(
+      MultipartException exception
+  ) {
+    return error(
+        HttpStatus.BAD_REQUEST,
+        "VALIDATION_FAILED",
+        "A non-empty multipart 'file' part is required"
     );
   }
 
