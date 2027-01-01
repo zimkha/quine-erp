@@ -25,8 +25,9 @@ public interface SpringDataProductRepository
   List<String> findSkus(
       @Param("tenantId") UUID tenantId, @Param("skus") Collection<String> skus);
 
-  Page<ProductEntity> findByTenantIdAndStatusIn(
-      UUID tenantId, Collection<String> statuses, Pageable pageable);
+  Page<ProductEntity> findByTenantIdAndStatusInAndUnitIn(
+      UUID tenantId, Collection<String> statuses, Collection<String> units,
+      Pageable pageable);
 
   /**
    * SKU or name containing the text, whatever case and accents. {@code strpos}:
@@ -39,11 +40,13 @@ public interface SpringDataProductRepository
   Page<ProductEntity> search(
       @Param("tenantId") UUID tenantId,
       @Param("statuses") Collection<String> statuses,
+      @Param("units") Collection<String> units,
       @Param("text") String text,
       Pageable pageable);
 
   String SEARCH = " where p.tenant_id = :tenantId"
       + " and p.status in (:statuses)"
+      + " and p.unit in (:units)"
       + " and catalog.search_key(:text) <> ''"
       + " and (strpos(lower(p.sku), catalog.search_key(:text)) > 0"
       + " or strpos(p.name_search, catalog.search_key(:text)) > 0)";

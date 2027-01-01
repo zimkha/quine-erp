@@ -143,7 +143,7 @@ class ProductControllerTest {
 
   @Test
   void shouldPageWithDefaultsAndRefuseBadParameters() throws Exception {
-    when(list.handle(new ListProductsQuery(tenant, null, null, 0, 20)))
+    when(list.handle(new ListProductsQuery(tenant, null, null, null, 0, 20)))
         .thenReturn(new ProductPage(List.of(product), 0, 20, 1));
 
     mockMvc.perform(get("/api/products").header("X-Store-Id", "ignored"))
@@ -178,7 +178,7 @@ class ProductControllerTest {
         .andExpect(jsonPath("$.message").value("page: must be between 0 and 1000000"));
     mockMvc.perform(get("/api/products?size=101"))
         .andExpect(jsonPath("$.message").value("size: must be between 1 and 100"));
-    when(list.handle(new ListProductsQuery(tenant, null, null, 1_000_000, 100)))
+    when(list.handle(new ListProductsQuery(tenant, null, null, null, 1_000_000, 100)))
         .thenReturn(new ProductPage(List.of(), 1_000_000, 100, 0));
     mockMvc.perform(get("/api/products?page=1000000&size=100"))
         .andExpect(status().isOk());
@@ -277,7 +277,7 @@ class ProductControllerTest {
   @Test
   void shouldPassTheSearchAndRefuseBadFilters() throws Exception {
     when(list.handle(new ListProductsQuery(
-        tenant, "béton", ProductStatus.ACTIVE, 0, 20)))
+        tenant, "béton", ProductStatus.ACTIVE, null, 0, 20)))
         .thenReturn(new ProductPage(List.of(product), 0, 20, 1));
 
     mockMvc.perform(get("/api/products")
@@ -293,6 +293,24 @@ class ProductControllerTest {
     mockMvc.perform(get("/api/products").queryParam("q", "a".repeat(201)))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.message").value("q: must be at most 200 characters"));
+  }
+
+  @Test
+  void shouldPassTheUnitAndRefuseAnUnknownOne() throws Exception {
+    when(list.handle(new ListProductsQuery(
+        tenant, null, null, UnitOfMeasure.BAG, 0, 20)))
+        .thenReturn(new ProductPage(List.of(product), 0, 20, 1));
+
+    mockMvc.perform(get("/api/products").queryParam("unit", "BAG"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(1));
+    for (String[] values : new String[][] {
+        {"TONNE"}, {"bag"}, {""}, {"secret-1f9d"}, {"BAG", "KG"}}) {
+      mockMvc.perform(get("/api/products").queryParam("unit", values))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+          .andExpect(jsonPath("$.message").value("unit: unknown value"));
+    }
   }
 
   private ResultActions change(UUID id, String body) throws Exception {

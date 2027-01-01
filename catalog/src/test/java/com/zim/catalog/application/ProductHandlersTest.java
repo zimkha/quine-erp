@@ -16,6 +16,7 @@ import com.zim.catalog.application.query.ListProductsQuery;
 import com.zim.catalog.application.result.ProductResult;
 import com.zim.catalog.domain.event.ProductCreated;
 import com.zim.catalog.domain.model.ProductStatus;
+import com.zim.catalog.domain.valueobject.UnitOfMeasure;
 import com.zim.catalog.domain.valueobject.ProductId;
 import com.zim.catalog.testing.InMemoryCatalog;
 import com.zim.shared.domain.DomainException;
@@ -81,7 +82,7 @@ class ProductHandlersTest {
     refused(() -> create.handle(command(tenantA, "bad sku")), "INVALID_SKU");
     refused(() -> create.handle(command(tenantA, "SKU-1")),
         "ORGANIZATION_SUSPENDED");
-    refused(() -> list.handle(new ListProductsQuery(tenantA, null, null, 0, 20)),
+    refused(() -> list.handle(new ListProductsQuery(tenantA, null, null, null, 0, 20)),
         "ORGANIZATION_SUSPENDED");
     UUID existing = catalog.products.getFirst().id().value();
     refused(() -> get.handle(new GetProductQuery(tenantA, existing)),
@@ -109,7 +110,7 @@ class ProductHandlersTest {
     create.handle(command(tenantA, "A"));
     create.handle(command(tenantB, "C"));
 
-    assertThat(list.handle(new ListProductsQuery(tenantA, null, null, 0, 20)).items())
+    assertThat(list.handle(new ListProductsQuery(tenantA, null, null, null, 0, 20)).items())
         .extracting(ProductResult::sku)
         .containsExactly("A", "B");
   }
@@ -142,8 +143,10 @@ class ProductHandlersTest {
     refused(() -> create.handle(command(tenantA, "SKU-1")),
         "PRODUCT_SKU_ALREADY_EXISTS");
     assertThat(list.handle(new ListProductsQuery(
-        tenantA, null, ProductStatus.INACTIVE, 0, 20)).items())
+        tenantA, null, ProductStatus.INACTIVE, null, 0, 20)).items())
         .extracting(ProductResult::sku).containsExactly("SKU-1");
+    assertThat(list.handle(new ListProductsQuery(
+        tenantA, null, null, UnitOfMeasure.KG, 0, 20)).items()).isEmpty();
     assertThat(reactivate.handle(new ReactivateProductCommand(tenantA, id)).status())
         .isEqualTo("ACTIVE");
     refused(() -> reactivate.handle(new ReactivateProductCommand(tenantA, id)),

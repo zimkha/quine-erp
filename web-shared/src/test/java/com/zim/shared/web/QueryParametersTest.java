@@ -14,6 +14,24 @@ class QueryParametersTest {
   }
 
   @Test
+  void shouldStripTheTextAndTreatBlankAsNoFilter() {
+    assertThat(QueryParameters.text(null)).isNull();
+    assertThat(QueryParameters.text("  ")).isNull();
+    assertThat(QueryParameters.text(" awa\t")).isEqualTo("awa");
+    assertThat(QueryParameters.text("a".repeat(200))).hasSize(200);
+  }
+
+  @Test
+  void shouldRefuseUnreadableOrTooLongText() {
+    assertThatThrownBy(() -> QueryParameters.text("a\u0000b"))
+        .isInstanceOf(InvalidQueryParameterException.class)
+        .hasMessage("q: must be readable text");
+    assertThatThrownBy(() -> QueryParameters.text("a".repeat(201)))
+        .isInstanceOf(InvalidQueryParameterException.class)
+        .hasMessage("q: must be at most 200 characters");
+  }
+
+  @Test
   void shouldRefuseWithAFixedTextThatDoesNotEchoTheValue() {
     for (String value : new String[] {"0", "101", "abc-secret", "", "1.5"}) {
       assertThatThrownBy(() -> QueryParameters.integer("size", value, 1, 100))

@@ -1,10 +1,9 @@
 package com.zim.identity.application.handler;
 
 import com.zim.identity.application.port.TenantUserReader;
-import com.zim.identity.application.result.TenantUserResult;
-import com.zim.shared.domain.TenantId;
+import com.zim.identity.application.query.ListUsersQuery;
+import com.zim.identity.application.result.UserPage;
 
-import java.util.List;
 import java.util.Objects;
 
 public class ListUsersHandler {
@@ -15,8 +14,7 @@ public class ListUsersHandler {
     this.reader = Objects.requireNonNull(reader);
   }
 
-  public List<TenantUserResult> handle(TenantId tenantId) {
-    Objects.requireNonNull(tenantId, "Tenant id cannot be null");
-    return reader.findByTenant(tenantId);
+  public UserPage handle(ListUsersQuery query) {
+    return reader.find(query);
   }
 }

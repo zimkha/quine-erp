@@ -4,6 +4,7 @@ import com.zim.catalog.application.port.ProductReader;
 import com.zim.catalog.application.result.ProductPage;
 import com.zim.catalog.application.result.ProductResult;
 import com.zim.catalog.domain.model.ProductStatus;
+import com.zim.catalog.domain.valueobject.UnitOfMeasure;
 import com.zim.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.zim.catalog.infrastructure.persistence.mapper.ProductPersistenceMapper;
 import com.zim.catalog.infrastructure.persistence.repository.SpringDataProductRepository;
@@ -30,16 +31,21 @@ public class ProductReaderAdapter implements ProductReader {
 
   @Override
   public ProductPage findPage(
-      TenantId tenantId, String text, ProductStatus status, int page, int size
+      TenantId tenantId, String text, ProductStatus status, UnitOfMeasure unit,
+      int page, int size
   ) {
     List<String> statuses = status == null
         ? Arrays.stream(ProductStatus.values()).map(Enum::name).toList()
         : List.of(status.name());
+    List<String> units = unit == null
+        ? Arrays.stream(UnitOfMeasure.values()).map(Enum::name).toList()
+        : List.of(unit.name());
     Page<ProductEntity> found = text == null
-        ? repository.findByTenantIdAndStatusIn(tenantId.value(), statuses,
+        ? repository.findByTenantIdAndStatusInAndUnitIn(
+            tenantId.value(), statuses, units,
             PageRequest.of(page, size, Sort.by("sku")))
         // The search query sorts itself.
-        : repository.search(tenantId.value(), statuses, text,
+        : repository.search(tenantId.value(), statuses, units, text,
             PageRequest.of(page, size));
     return new ProductPage(
         found.getContent().stream()

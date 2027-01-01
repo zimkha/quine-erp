@@ -199,6 +199,13 @@ class AuthenticationEndToEndIT {
         .doesNotContain(managerEmail, staffEmail);
     refused(403, "ACCESS_DENIED", get("/api/users", manager));
     refused(403, "ACCESS_DENIED", get("/api/users", staff));
+    // The role is checked before the parameters.
+    refused(403, "ACCESS_DENIED", get("/api/users?role=x", manager));
+    // Another tenant's store looks like an unknown one.
+    assertThat(ok(200, get("/api/users?storeId=" + second, ownerB))
+        .get("items").valueStream()).isEmpty();
+    assertThat(ok(200, get("/api/users?storeId=" + second + "&role=STAFF",
+        ownerA)).get("totalElements").asInt()).isEqualTo(1);
     refused(401, "TENANT_NOT_RESOLVED", get("/api/users", null));
     refused(403, "ACCESS_DENIED",
         post("/api/organizations/" + a + "/stores", staff, third));

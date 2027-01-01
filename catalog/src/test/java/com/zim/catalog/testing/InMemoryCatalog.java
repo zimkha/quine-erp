@@ -10,6 +10,7 @@ import com.zim.catalog.domain.model.ProductStatus;
 import com.zim.catalog.domain.repository.ProductRepository;
 import com.zim.catalog.domain.valueobject.ProductId;
 import com.zim.catalog.domain.valueobject.Sku;
+import com.zim.catalog.domain.valueobject.UnitOfMeasure;
 import com.zim.shared.domain.BusinessRule;
 import com.zim.shared.domain.BusinessRuleViolationException;
 import com.zim.shared.domain.DomainEvent;
@@ -84,11 +85,13 @@ public class InMemoryCatalog
   /** Plain containment: accent folding belongs to the database. */
   @Override
   public ProductPage findPage(
-      TenantId tenantId, String text, ProductStatus status, int page, int size
+      TenantId tenantId, String text, ProductStatus status, UnitOfMeasure unit,
+      int page, int size
   ) {
     List<ProductResult> all = products.stream()
         .filter(p -> p.tenantId().equals(tenantId))
         .filter(p -> status == null || p.status() == status)
+        .filter(p -> unit == null || p.unit() == unit)
         .filter(p -> text == null || p.sku().value().contains(text)
             || p.name().value().contains(text))
         .sorted(Comparator.comparing(p -> p.sku().value()))
