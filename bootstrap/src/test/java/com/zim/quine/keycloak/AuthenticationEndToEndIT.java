@@ -123,6 +123,10 @@ class AuthenticationEndToEndIT {
         post("/api/organizations/" + a + "/stores", ownerA, newStore));
     refused(409, "ORGANIZATION_PENDING_VALIDATION",
         post("/api/users", ownerA, user(email("early"), "STAFF", hqA)));
+    refused(409, "ORGANIZATION_PENDING_VALIDATION",
+        post("/api/customers", ownerA, "{\"name\":\"Early\"}"));
+    refused(409, "ORGANIZATION_PENDING_VALIDATION",
+        get("/api/customers", ownerA));
     assertThat(post("/api/organizations/" + a + "/activation", ownerA, "")
         .statusCode()).isEqualTo(404);
 
@@ -179,6 +183,52 @@ class AuthenticationEndToEndIT {
         post("/api/organizations/" + a + "/closure", manager, ""));
     refused(403, "ACCESS_DENIED",
         post("/api/users", manager, user(email("z"), "STAFF", hqA)));
+
+    // --- customers: the owner and the manager, never the staff
+    jdbcTemplate.update("DELETE FROM identity.store_memberships WHERE user_id = "
+        + "(SELECT id FROM identity.users WHERE email = ?)", managerEmail);
+    assertThat(storeIds(manager)).isEmpty();
+    String newCustomer = "{\"name\":\"Awa\",\"phone\":\"+221 77 000 11 22\"}";
+    var customer = ok(201, post("/api/customers", manager, newCustomer));
+    assertThat(customer.get("code").asString()).isEqualTo("CLI-000001");
+    String customerPath =
+        "/api/customers/" + customer.get("customerId").asString();
+    ok(200, get(customerPath, ownerA));
+    // Tenant-scoped: a store header, even another tenant's, changes nothing.
+    assertThat(ok(200, http.send(HttpRequest
+        .newBuilder(URI.create("http://localhost:" + port + "/api/customers"))
+        .header("Authorization", "Bearer " + ownerA)
+        .header("X-Store-Id", hqB)
+        .build(), HttpResponse.BodyHandlers.ofString()))
+        .get("totalElements").asInt()).isEqualTo(1);
+    // With the real wiring, a failed insert gives its number back: the
+    // counter is written in the creation's transaction.
+    jdbcTemplate.execute("ALTER TABLE customer.customers "
+        + "ADD CONSTRAINT test_refuse CHECK (name <> 'boom') NOT VALID");
+    assertThat(post("/api/customers", ownerA, "{\"name\":\"boom\"}")
+        .statusCode()).isGreaterThanOrEqualTo(400);
+    jdbcTemplate.execute(
+        "ALTER TABLE customer.customers DROP CONSTRAINT test_refuse");
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT last_number FROM customer.customer_code_counters "
+            + "WHERE tenant_id = (SELECT tenant_id FROM customer.customers "
+            + "WHERE id = ?::uuid)",
+        Long.class, customer.get("customerId").asString())).isEqualTo(1);
+    refused(404, "CUSTOMER_NOT_FOUND", get(customerPath, ownerB));
+    refused(409, "CUSTOMER_PHONE_ALREADY_EXISTS",
+        post("/api/customers", ownerA, newCustomer));
+    refused(403, "ACCESS_DENIED", get("/api/customers", staff));
+    refused(403, "ACCESS_DENIED", get(customerPath, staff));
+    refused(403, "ACCESS_DENIED",
+        post("/api/customers", staff, newCustomer));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/customers", null));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/customers", admin));
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT u.email FROM customer.customers c "
+            + "JOIN identity.users u ON u.id = c.created_by "
+            + "WHERE c.id = ?::uuid",
+        String.class, customer.get("customerId").asString()))
+        .isEqualTo(managerEmail);
 
     assertThat(storeIds(staff)).containsExactly(second);
     ok(200, get("/api/organization", manager));
@@ -293,11 +343,22 @@ class AuthenticationEndToEndIT {
     refused(409, "ORGANIZATION_SUSPENDED",
         post("/api/users", ownerA, user(email("suspended"), "STAFF", hqA)));
     assertThat(get("/api/organization", ownerA).body()).contains("\"SUSPENDED\"");
+    refused(409, "ORGANIZATION_SUSPENDED", get("/api/customers", ownerA));
+    refused(409, "ORGANIZATION_SUSPENDED",
+        post("/api/customers", ownerA, "{\"name\":\"Late\"}"));
+    String customerId = jdbcTemplate.queryForObject(
+        "SELECT c.id::text FROM customer.customers c "
+            + "JOIN identity.users u ON u.id = c.created_by WHERE u.email = ?",
+        String.class, managerEmail);
+    refused(409, "ORGANIZATION_SUSPENDED",
+        get("/api/customers/" + customerId, ownerA));
     // The accounts stay readable whatever the status.
     ok(200, get("/api/users", ownerA));
     refused(409, "ORGANIZATION_CANNOT_BE_REJECTED",
         post(platform + "/rejection", admin, "{\"reason\":\"x\"}"));
     ok(200, post(platform + "/reinstatement", admin, ""));
+    assertThat(ok(200, get("/api/customers", ownerA))
+        .get("totalElements").asInt()).isEqualTo(1);
     refused(409, "ORGANIZATION_ALREADY_ACTIVE",
         post(platform + "/reinstatement", admin, ""));
     assertThat(jdbcTemplate.queryForList(
@@ -349,7 +410,9 @@ class AuthenticationEndToEndIT {
 
     // --- a rejected registration stays rejected and frees its legal name
     String legalName = "Refused " + UUID.randomUUID();
-    var first = post("/api/organizations", null, registration(legalName, email("r1")));
+    String rejectedEmail = email("r1");
+    var first = post(
+        "/api/organizations", null, registration(legalName, rejectedEmail));
     ok(201, first);
     String refusedId = json.readTree(first.body()).get("organizationId").asString();
     var queue = get(
@@ -361,6 +424,8 @@ class AuthenticationEndToEndIT {
         post(rejection, admin, "{\"reason\":\"again\"}"));
     refused(409, "ORGANIZATION_CANNOT_BE_ACTIVATED", post(
         "/api/platform/organizations/" + refusedId + "/activation", admin, ""));
+    refused(409, "ORGANIZATION_REJECTED", get("/api/customers",
+        token("quine", "quine-dev-cli", rejectedEmail, PASSWORD)));
     ok(201, post("/api/organizations", null, registration(legalName, email("r2"))));
 
     // --- a platform account is only an admin while our row says so
@@ -374,6 +439,7 @@ class AuthenticationEndToEndIT {
     ok(200, post("/api/organizations/" + a + "/closure", ownerA, ""));
     refused(409, "ORGANIZATION_CLOSED",
         post("/api/users", ownerA, user(email("late"), "STAFF", hqA)));
+    refused(409, "ORGANIZATION_CLOSED", get("/api/customers", ownerA));
   }
 
   @Test

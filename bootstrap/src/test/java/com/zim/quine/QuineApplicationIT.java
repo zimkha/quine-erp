@@ -35,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * handler works through the real wiring.
  */
 @SpringBootTest(classes = QuineApplication.class)
+@org.junit.jupiter.api.extension.ExtendWith(
+    org.springframework.boot.test.system.OutputCaptureExtension.class)
 @Import(FakeIdentityProvider.Configuration.class)
 class QuineApplicationIT {
 
@@ -73,6 +75,56 @@ class QuineApplicationIT {
         .contains("users", "store_memberships", "flyway_schema_history");
     assertThat(tablesIn("catalog"))
         .contains("products", "flyway_schema_history");
+    assertThat(tablesIn("customer"))
+        .contains("customers", "customer_code_counters",
+            "flyway_schema_history");
+  }
+
+  /** customer.search_key is a copy of catalog's: they must stay alike. */
+  @Test
+  void shouldFoldTextTheSameWayInBothSchemas() {
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT count(*) FROM generate_series(1, 65535) g "
+            + "WHERE g NOT BETWEEN 55296 AND 57343 "
+            + "AND catalog.search_key(chr(g)) "
+            + "IS DISTINCT FROM customer.search_key(chr(g))",
+        Integer.class)).isZero();
+  }
+
+  /** The database's error detail would carry the phone number. */
+  @Test
+  void shouldNotLogThePhoneOfARefusedDuplicate(
+      org.springframework.boot.test.system.CapturedOutput output
+  ) {
+    var repository = applicationContext.getBean(
+        com.zim.customer.domain.repository.CustomerRepository.class);
+    TenantId tenant = TenantId.generate();
+    repository.add(customer(tenant, "A"));
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+        () -> repository.add(customer(tenant, "B")))
+        .extracting("code").isEqualTo("CUSTOMER_PHONE_ALREADY_EXISTS");
+
+    assertThat(output.getAll())
+        .contains("uk_customers_tenant_phone")
+        .doesNotContain("221770004242");
+  }
+
+  private static com.zim.customer.domain.model.Customer customer(
+      TenantId tenant, String code
+  ) {
+    return com.zim.customer.domain.model.Customer.create(
+        new com.zim.customer.domain.valueobject.CustomerId(UUID.randomUUID()),
+        tenant,
+        new com.zim.customer.domain.valueobject.CustomerCode(code),
+        new com.zim.customer.domain.model.CustomerDetails(
+            com.zim.customer.domain.model.CustomerType.INDIVIDUAL,
+            new com.zim.customer.domain.valueobject.CustomerName("Awa"),
+            new com.zim.customer.domain.valueobject.PhoneNumber(
+                "+221770004242"),
+            null, null, null, null, null),
+        new com.zim.shared.actor.ActorId(UUID.randomUUID()),
+        UUID.randomUUID(), java.time.Instant.now());
   }
 
   @Test

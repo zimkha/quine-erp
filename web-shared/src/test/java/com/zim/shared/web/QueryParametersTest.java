@@ -22,6 +22,13 @@ class QueryParametersTest {
   }
 
   @Test
+  void shouldStripUnbreakableSpaces() {
+    assertThat(QueryParameters.text("\u00a0diop\u202f\u2007")).isEqualTo("diop");
+    assertThat(QueryParameters.text("\u00a0")).isNull();
+    assertThat(QueryParameters.text("a\u00a0b")).isEqualTo("a\u00a0b");
+  }
+
+  @Test
   void shouldRefuseUnreadableOrTooLongText() {
     assertThatThrownBy(() -> QueryParameters.text("a\u0000b"))
         .isInstanceOf(InvalidQueryParameterException.class)
@@ -29,6 +36,15 @@ class QueryParametersTest {
     assertThatThrownBy(() -> QueryParameters.text("a".repeat(201)))
         .isInstanceOf(InvalidQueryParameterException.class)
         .hasMessage("q: must be at most 200 characters");
+  }
+
+  @Test
+  void shouldNameTheParameterAndApplyItsLimit() {
+    assertThat(QueryParameters.text("city", " Thies ", 100)).isEqualTo("Thies");
+    assertThatThrownBy(() -> QueryParameters.text("city", "a".repeat(101), 100))
+        .hasMessage("city: must be at most 100 characters");
+    assertThatThrownBy(() -> QueryParameters.text("city", "a\u0007b", 100))
+        .hasMessage("city: must be readable text");
   }
 
   @Test

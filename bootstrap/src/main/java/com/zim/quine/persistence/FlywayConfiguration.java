@@ -54,6 +54,18 @@ class FlywayConfiguration {
     return new FlywayMigrationInitializer(catalogFlyway);
   }
 
+  @Bean
+  Flyway customerFlyway(DataSource dataSource) {
+    return moduleFlyway(dataSource, "customer");
+  }
+
+  @Bean
+  FlywayMigrationInitializer customerFlywayInitializer(
+      Flyway customerFlyway
+  ) {
+    return new FlywayMigrationInitializer(customerFlyway);
+  }
+
   private static Flyway moduleFlyway(DataSource dataSource, String module) {
     return Flyway.configure()
         .dataSource(dataSource)

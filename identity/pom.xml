@@ -126,6 +126,7 @@
                             <rules>
                                 <bannedDependencies>
                                     <excludes>
+                                        <exclude>com.zim.quine:customer</exclude>
                                         <exclude>com.zim.quine:organization</exclude>
                                         <exclude>com.zim.quine:catalog</exclude>
                                     </excludes>

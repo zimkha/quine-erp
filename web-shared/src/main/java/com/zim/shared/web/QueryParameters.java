@@ -23,17 +23,40 @@ public final class QueryParameters {
 
   /** The searched text, stripped; null when absent or blank: no filter. */
   public static String text(String value) {
-    if (value == null || value.isBlank()) {
+    return text("q", value, MAX_QUERY);
+  }
+
+  /** Same rules for any free-text parameter. */
+  public static String text(String name, String value, int max) {
+    String text = value == null ? "" : trim(value);
+    if (text.isEmpty()) {
       return null;
     }
-    String text = value.strip();
     if (text.chars().anyMatch(Character::isISOControl)) {
-      throw new InvalidQueryParameterException("q: must be readable text");
+      throw new InvalidQueryParameterException(name + ": must be readable text");
     }
-    if (text.length() > MAX_QUERY) {
+    if (text.length() > max) {
       throw new InvalidQueryParameterException(
-          "q: must be at most " + MAX_QUERY + " characters");
+          name + ": must be at most " + max + " characters");
     }
     return text;
+  }
+
+  /** Unbreakable spaces too: a pasted value often ends with one. */
+  private static String trim(String value) {
+    int start = 0;
+    int end = value.length();
+    while (start < end && isSpace(value.charAt(start))) {
+      start++;
+    }
+    while (end > start && isSpace(value.charAt(end - 1))) {
+      end--;
+    }
+    return value.substring(start, end);
+  }
+
+  private static boolean isSpace(char character) {
+    return Character.isWhitespace(character)
+        || Character.isSpaceChar(character);
   }
 }

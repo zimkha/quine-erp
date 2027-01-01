@@ -38,6 +38,12 @@
 
         <dependency>
             <groupId>com.zim.quine</groupId>
+            <artifactId>customer</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.zim.quine</groupId>
             <artifactId>web-shared</artifactId>
             <version>${project.version}</version>
         </dependency>

@@ -4,6 +4,9 @@ import com.zim.catalog.infrastructure.configuration.CatalogConfiguration;
 import com.zim.catalog.presentation.rest.ProductController;
 import com.zim.catalog.presentation.rest.ProductImportController;
 import com.zim.catalog.presentation.rest.exception.CatalogApiExceptionHandler;
+import com.zim.customer.infrastructure.configuration.CustomerConfiguration;
+import com.zim.customer.presentation.rest.CustomerController;
+import com.zim.customer.presentation.rest.exception.CustomerApiExceptionHandler;
 import com.zim.identity.infrastructure.configuration.IdentityConfiguration;
 import com.zim.identity.presentation.rest.MeController;
 import com.zim.identity.presentation.rest.UserController;
@@ -29,12 +32,14 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 @EntityScan(basePackages = {
     "com.zim.organization.infrastructure.persistence.entity",
     "com.zim.identity.infrastructure.persistence.entity",
-    "com.zim.catalog.infrastructure.persistence.entity"
+    "com.zim.catalog.infrastructure.persistence.entity",
+    "com.zim.customer.infrastructure.persistence.entity"
 })
 @EnableJpaRepositories(basePackages = {
     "com.zim.organization.infrastructure.persistence.repository",
     "com.zim.identity.infrastructure.persistence.repository",
-    "com.zim.catalog.infrastructure.persistence.repository"
+    "com.zim.catalog.infrastructure.persistence.repository",
+    "com.zim.customer.infrastructure.persistence.repository"
 })
 @Import({
     OrganizationConfiguration.class,
@@ -51,6 +56,9 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
     ProductController.class,
     ProductImportController.class,
     CatalogApiExceptionHandler.class,
+    CustomerConfiguration.class,
+    CustomerController.class,
+    CustomerApiExceptionHandler.class,
     WebSharedConfiguration.class
 })
 public class QuineApplication {
