@@ -138,6 +138,7 @@
                                 <bannedDependencies>
                                     <excludes>
                                         <exclude>com.zim.quine:customer</exclude>
+                                        <exclude>com.zim.quine:supplier</exclude>
                                         <exclude>com.zim.quine:identity</exclude>
                                         <exclude>com.zim.quine:organization</exclude>
                                     </excludes>

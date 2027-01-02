@@ -1,6 +1,7 @@
 package com.zim.customer.domain.valueobject;
 
-import com.zim.customer.domain.exception.InvalidValueException;
+import com.zim.shared.value.TextRules;
+import com.zim.shared.domain.InvalidValueException;
 
 import java.util.Locale;
 import java.util.Objects;

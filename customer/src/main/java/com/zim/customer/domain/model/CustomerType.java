@@ -1,6 +1,6 @@
 package com.zim.customer.domain.model;
 
-import com.zim.customer.domain.exception.InvalidValueException;
+import com.zim.shared.domain.InvalidValueException;
 
 import java.util.Arrays;
 

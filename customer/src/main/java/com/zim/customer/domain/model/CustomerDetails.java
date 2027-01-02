@@ -4,8 +4,8 @@ import com.zim.customer.domain.valueobject.Address;
 import com.zim.customer.domain.valueobject.City;
 import com.zim.customer.domain.valueobject.CustomerName;
 import com.zim.customer.domain.valueobject.CustomerNote;
-import com.zim.customer.domain.valueobject.EmailAddress;
-import com.zim.customer.domain.valueobject.PhoneNumber;
+import com.zim.shared.value.EmailAddress;
+import com.zim.shared.value.PhoneNumber;
 import com.zim.customer.domain.valueobject.TaxIdentifier;
 
 import java.util.Objects;

@@ -78,16 +78,25 @@ class QuineApplicationIT {
     assertThat(tablesIn("customer"))
         .contains("customers", "customer_code_counters",
             "flyway_schema_history");
+    assertThat(tablesIn("supplier"))
+        .contains("suppliers", "supplier_code_counters",
+            "flyway_schema_history");
   }
 
-  /** customer.search_key is a copy of catalog's: they must stay alike. */
+  /** The other search_key functions are copies of catalog's. */
   @Test
-  void shouldFoldTextTheSameWayInBothSchemas() {
+  void shouldFoldTextTheSameWayInEverySchema() {
     assertThat(jdbcTemplate.queryForObject(
         "SELECT count(*) FROM generate_series(1, 65535) g "
             + "WHERE g NOT BETWEEN 55296 AND 57343 "
             + "AND catalog.search_key(chr(g)) "
             + "IS DISTINCT FROM customer.search_key(chr(g))",
+        Integer.class)).isZero();
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT count(*) FROM generate_series(1, 65535) g "
+            + "WHERE g NOT BETWEEN 55296 AND 57343 "
+            + "AND catalog.search_key(chr(g)) "
+            + "IS DISTINCT FROM supplier.search_key(chr(g))",
         Integer.class)).isZero();
   }
 
@@ -126,6 +135,39 @@ class QuineApplicationIT {
         .doesNotContain("221770004242");
   }
 
+  @Test
+  void shouldNotLogThePhoneOfARefusedSupplierDuplicate(
+      org.springframework.boot.test.system.CapturedOutput output
+  ) {
+    var repository = applicationContext.getBean(
+        com.zim.supplier.domain.repository.SupplierRepository.class);
+    TenantId tenant = TenantId.generate();
+    repository.add(supplier(tenant, "A"));
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+        () -> repository.add(supplier(tenant, "B")))
+        .extracting("code").isEqualTo("SUPPLIER_PHONE_ALREADY_EXISTS");
+
+    assertThat(output.getAll())
+        .contains("uk_suppliers_tenant_phone")
+        .doesNotContain("221770005252");
+  }
+
+  private static com.zim.supplier.domain.model.Supplier supplier(
+      TenantId tenant, String code
+  ) {
+    return com.zim.supplier.domain.model.Supplier.create(
+        new com.zim.supplier.domain.valueobject.SupplierId(UUID.randomUUID()),
+        tenant,
+        new com.zim.supplier.domain.valueobject.SupplierCode(code),
+        new com.zim.supplier.domain.model.SupplierDetails(
+            new com.zim.supplier.domain.valueobject.SupplierName("Sow"),
+            new com.zim.shared.value.PhoneNumber("+221770005252"),
+            null, null, null, null, null, null, null),
+        new com.zim.shared.actor.ActorId(UUID.randomUUID()),
+        UUID.randomUUID(), java.time.Instant.now());
+  }
+
   private static com.zim.customer.domain.model.Customer customer(
       TenantId tenant, String code
   ) {
@@ -142,7 +184,7 @@ class QuineApplicationIT {
         new com.zim.customer.domain.model.CustomerDetails(
             com.zim.customer.domain.model.CustomerType.INDIVIDUAL,
             new com.zim.customer.domain.valueobject.CustomerName("Awa"),
-            new com.zim.customer.domain.valueobject.PhoneNumber(phone),
+            new com.zim.shared.value.PhoneNumber(phone),
             null, null, null, null, null),
         new com.zim.shared.actor.ActorId(UUID.randomUUID()),
         UUID.randomUUID(), java.time.Instant.now());

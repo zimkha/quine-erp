@@ -19,7 +19,7 @@ import com.zim.customer.domain.model.Customer;
 import com.zim.customer.domain.repository.CustomerRepository;
 import com.zim.customer.domain.valueobject.CustomerCode;
 import com.zim.customer.domain.valueobject.CustomerId;
-import com.zim.customer.domain.valueobject.PhoneNumber;
+import com.zim.shared.value.PhoneNumber;
 import com.zim.shared.actor.ActorId;
 import com.zim.shared.domain.DomainEvent;
 import com.zim.shared.domain.TenantId;

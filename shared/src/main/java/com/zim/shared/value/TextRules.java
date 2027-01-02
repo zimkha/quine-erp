@@ -1,9 +1,9 @@
-package com.zim.customer.domain.valueobject;
+package com.zim.shared.value;
 
-import com.zim.customer.domain.exception.InvalidValueException;
+import com.zim.shared.domain.InvalidValueException;
 
 /** Messages never carry the value: it is personal data. */
-final class TextRules {
+public final class TextRules {
 
   private TextRules() {
   }
@@ -12,7 +12,7 @@ final class TextRules {
    * Without surrounding spaces, unbreakable ones included; null when nothing
    * is left.
    */
-  static String trimmed(String value) {
+  public static String trimmed(String value) {
     if (value == null) {
       return null;
     }
@@ -33,7 +33,7 @@ final class TextRules {
   }
 
   /** The trimmed text of an optional field, or null. */
-  static String clean(
+  public static String clean(
       String value, int max, boolean multiline, String code, String field
   ) {
     String text = trimmed(value);
