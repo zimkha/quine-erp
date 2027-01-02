@@ -135,6 +135,39 @@ class QuineApplicationIT {
         .doesNotContain("221770004242");
   }
 
+  @Test
+  void shouldNotLogThePhoneOfARefusedSupplierDuplicate(
+      org.springframework.boot.test.system.CapturedOutput output
+  ) {
+    var repository = applicationContext.getBean(
+        com.zim.supplier.domain.repository.SupplierRepository.class);
+    TenantId tenant = TenantId.generate();
+    repository.add(supplier(tenant, "A"));
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+        () -> repository.add(supplier(tenant, "B")))
+        .extracting("code").isEqualTo("SUPPLIER_PHONE_ALREADY_EXISTS");
+
+    assertThat(output.getAll())
+        .contains("uk_suppliers_tenant_phone")
+        .doesNotContain("221770005252");
+  }
+
+  private static com.zim.supplier.domain.model.Supplier supplier(
+      TenantId tenant, String code
+  ) {
+    return com.zim.supplier.domain.model.Supplier.create(
+        new com.zim.supplier.domain.valueobject.SupplierId(UUID.randomUUID()),
+        tenant,
+        new com.zim.supplier.domain.valueobject.SupplierCode(code),
+        new com.zim.supplier.domain.model.SupplierDetails(
+            new com.zim.supplier.domain.valueobject.SupplierName("Sow"),
+            new com.zim.shared.value.PhoneNumber("+221770005252"),
+            null, null, null, null, null, null, null),
+        new com.zim.shared.actor.ActorId(UUID.randomUUID()),
+        UUID.randomUUID(), java.time.Instant.now());
+  }
+
   private static com.zim.customer.domain.model.Customer customer(
       TenantId tenant, String code
   ) {

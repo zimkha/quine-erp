@@ -402,6 +402,15 @@ class AuthenticationEndToEndIT {
         post("/api/users", ownerA, user(email("suspended"), "STAFF", hqA)));
     assertThat(get("/api/organization", ownerA).body()).contains("\"SUSPENDED\"");
     refused(409, "ORGANIZATION_SUSPENDED", get("/api/customers", ownerA));
+    refused(409, "ORGANIZATION_SUSPENDED", get("/api/suppliers", ownerA));
+    refused(409, "ORGANIZATION_SUSPENDED",
+        post("/api/suppliers", ownerA, "{\"name\":\"Late\"}"));
+    String supplierId = jdbcTemplate.queryForObject(
+        "SELECT s.id::text FROM supplier.suppliers s "
+            + "JOIN identity.users u ON u.tenant_id = s.tenant_id "
+            + "WHERE u.email = ?", String.class, emailA);
+    refused(409, "ORGANIZATION_SUSPENDED",
+        get("/api/suppliers/" + supplierId, ownerA));
     refused(409, "ORGANIZATION_SUSPENDED",
         post("/api/customers", ownerA, "{\"name\":\"Late\"}"));
     String customerId = jdbcTemplate.queryForObject(
@@ -422,6 +431,8 @@ class AuthenticationEndToEndIT {
     refused(409, "ORGANIZATION_CANNOT_BE_REJECTED",
         post(platform + "/rejection", admin, "{\"reason\":\"x\"}"));
     ok(200, post(platform + "/reinstatement", admin, ""));
+    assertThat(ok(200, get("/api/suppliers", ownerA))
+        .get("totalElements").asInt()).isEqualTo(1);
     assertThat(ok(200, get("/api/customers", ownerA))
         .get("totalElements").asInt()).isEqualTo(1);
     refused(409, "ORGANIZATION_ALREADY_ACTIVE",
@@ -491,6 +502,8 @@ class AuthenticationEndToEndIT {
         "/api/platform/organizations/" + refusedId + "/activation", admin, ""));
     refused(409, "ORGANIZATION_REJECTED", get("/api/customers",
         token("quine", "quine-dev-cli", rejectedEmail, PASSWORD)));
+    refused(409, "ORGANIZATION_REJECTED", get("/api/suppliers",
+        token("quine", "quine-dev-cli", rejectedEmail, PASSWORD)));
     ok(201, post("/api/organizations", null, registration(legalName, email("r2"))));
 
     // --- a platform account is only an admin while our row says so
@@ -505,6 +518,7 @@ class AuthenticationEndToEndIT {
     refused(409, "ORGANIZATION_CLOSED",
         post("/api/users", ownerA, user(email("late"), "STAFF", hqA)));
     refused(409, "ORGANIZATION_CLOSED", get("/api/customers", ownerA));
+    refused(409, "ORGANIZATION_CLOSED", get("/api/suppliers", ownerA));
   }
 
   @Test

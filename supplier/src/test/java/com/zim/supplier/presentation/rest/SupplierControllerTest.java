@@ -142,7 +142,12 @@ class SupplierControllerTest {
         "{\"name\":\"" + "n".repeat(201) + "\"}",
         "{\"name\":\"a\",\"code\":\"" + "c".repeat(31) + "\"}",
         "{\"name\":\"a\",\"phone\":\"" + "1".repeat(31) + "\"}",
-        "{\"name\":\"a\",\"note\":\"" + "n".repeat(1001) + "\"}"}) {
+        "{\"name\":\"a\",\"note\":\"" + "n".repeat(1001) + "\"}",
+        "{\"name\":\"a\",\"email\":\"" + "e".repeat(255) + "\"}",
+        "{\"name\":\"a\",\"address\":\"" + "a".repeat(251) + "\"}",
+        "{\"name\":\"a\",\"city\":\"" + "c".repeat(101) + "\"}",
+        "{\"name\":\"a\",\"country\":\"" + "c".repeat(101) + "\"}",
+        "{\"name\":\"a\",\"taxIdentifier\":\"" + "t".repeat(51) + "\"}"}) {
       create(body)
           .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
