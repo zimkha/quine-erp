@@ -6,7 +6,7 @@ import com.zim.customer.domain.rule.CustomerCodeMustBeUniqueRule;
 import com.zim.customer.domain.rule.CustomerPhoneMustBeUniqueRule;
 import com.zim.customer.domain.valueobject.CustomerCode;
 import com.zim.customer.domain.valueobject.CustomerId;
-import com.zim.customer.domain.valueobject.PhoneNumber;
+import com.zim.shared.value.PhoneNumber;
 import com.zim.customer.infrastructure.persistence.entity.CustomerEntity;
 import com.zim.customer.infrastructure.persistence.mapper.CustomerPersistenceMapper;
 import com.zim.customer.infrastructure.persistence.repository.SpringDataCustomerRepository;

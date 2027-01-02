@@ -1,8 +1,6 @@
-package com.zim.customer.domain.exception;
+package com.zim.shared.domain;
 
-import com.zim.shared.domain.DomainException;
-
-/** A value object was given a value a customer does not allow. */
+/** A value object was given a value an aggregate does not allow. */
 public final class InvalidValueException extends DomainException {
 
   public InvalidValueException(String code, String message) {

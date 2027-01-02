@@ -11,7 +11,7 @@ import com.zim.customer.application.handler.UpdateCustomerHandler;
 import com.zim.customer.domain.model.Customer;
 import com.zim.customer.domain.repository.CustomerRepository;
 import com.zim.customer.domain.valueobject.CustomerId;
-import com.zim.customer.domain.valueobject.PhoneNumber;
+import com.zim.shared.value.PhoneNumber;
 import com.zim.customer.infrastructure.persistence.adapteur.CustomerCodeSequenceAdapter;
 import com.zim.customer.infrastructure.persistence.adapteur.CustomerRepositoryAdapter;
 import com.zim.customer.infrastructure.persistence.mapper.CustomerPersistenceMapper;

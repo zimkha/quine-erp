@@ -1,5 +1,6 @@
 package com.zim.customer.domain.valueobject;
 
+import com.zim.shared.value.TextRules;
 import java.util.Objects;
 
 public record TaxIdentifier(String value) {

@@ -6,7 +6,7 @@ import com.zim.customer.application.result.CustomerPage;
 import com.zim.customer.application.result.CustomerResult;
 import com.zim.customer.domain.model.CustomerStatus;
 import com.zim.customer.domain.model.CustomerType;
-import com.zim.customer.domain.valueobject.PhoneNumber;
+import com.zim.shared.value.PhoneNumber;
 import com.zim.customer.infrastructure.persistence.entity.CustomerEntity;
 import com.zim.customer.infrastructure.persistence.mapper.CustomerPersistenceMapper;
 import com.zim.customer.infrastructure.persistence.repository.SpringDataCustomerRepository;

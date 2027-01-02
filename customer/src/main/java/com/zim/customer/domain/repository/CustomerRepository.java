@@ -3,7 +3,7 @@ package com.zim.customer.domain.repository;
 import com.zim.customer.domain.model.Customer;
 import com.zim.customer.domain.valueobject.CustomerCode;
 import com.zim.customer.domain.valueobject.CustomerId;
-import com.zim.customer.domain.valueobject.PhoneNumber;
+import com.zim.shared.value.PhoneNumber;
 import com.zim.shared.domain.TenantId;
 
 import java.util.Optional;
