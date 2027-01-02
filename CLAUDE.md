@@ -47,7 +47,8 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
 `inventory`, `purchasing`, `sales`, `cash`, `notification`, `reporting`, `bootstrap`.
 
 - **`shared`** is the shared kernel: `AggregateRoot`, `DomainEvent`, `BusinessRule` (+
-  `BusinessRuleViolationException`), `DomainException`, `TenantId`, `StoreId`, the tenant and store providers and their exceptions. Every other module depends on it and
+  `BusinessRuleViolationException`), `DomainException`, `TenantId`, `StoreId`, the tenant and store providers and their exceptions. Text rules, phone numbers and e-mail addresses used by several
+  modules are in `com.zim.shared.value`. Every other module depends on it and
   builds its own aggregates/rules on top of these base types.
 - **`web-shared`** (package `com.zim.shared.web`) is the shared web component: `ApiErrorResponse`,
   `FieldErrorMessages` (the pinned validation texts), the unscoped `GenericExceptionAdvice` and
@@ -55,10 +56,10 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   forgotten import fails loudly). It depends on `shared` only, never on a business module. Its test-jar
   (`com.zim.shared.web.testing`: `DefaultLocaleExtension`, `LocaleScenario`, `RequestDtoConstraintGuard`,
   `AdviceAssertions`) is the shared test support. `maven-enforcer-plugin` `bannedDependencies` in each
-  module pom forbids `organization`, `identity`, `catalog` and `customer` from depending on each other.
+  module pom forbids `organization`, `identity`, `catalog`, `customer` and `supplier` from depending on each other.
   `InvalidQueryParameterException` (400) and `QueryParameters`, for hand-read query parameters, live there.
 - **`bootstrap`** is the composition root: a Spring Boot app (`QuineApplication`) that wires the
-  business modules (today `organization`, `identity`, `catalog` and `customer`) and holds the security chains (see **Authentication** below).
+  business modules (today `organization`, `identity`, `catalog`, `customer` and `supplier`) and holds the security chains (see **Authentication** below).
 
   ```bash
   # No credential is committed. Export them first (random, local only; or put them in a git-ignored .env):
@@ -110,7 +111,12 @@ bounded context: `shared`, `web-shared`, `organization`, `identity`, `customer`,
   required; the code never changes), `POST .../deactivation` and `.../reactivation`. Who last changed a customer,
   and when, is stored and not returned.
   Roadmap: `docs/tickets/customer-supplier-overview.md`.
-- The other business modules (`supplier`, `inventory`,
+- **`supplier`** holds the tenant's suppliers (common to all its stores), in its own `supplier` schema:
+  `POST`/`GET /api/suppliers` and `GET /api/suppliers/{id}` (`OWNER`, `MANAGER`), only while the organization is
+  `ACTIVE`. The code is unique per tenant, generated (`FOU-000001`, reserved prefix) or entered. The phone number
+  requires its country code and is unique per tenant among suppliers. The payment term is a whole number of days,
+  0 to 365. The list takes `q`, `status` and `city` (`docs/tickets/sup-1.md`).
+- The other business modules (`inventory`,
   `purchasing`, `sales`, `cash`, `notification`, `reporting`) are scaffolded (POM only, single
   placeholder `Main.java`) and not yet implemented.
 

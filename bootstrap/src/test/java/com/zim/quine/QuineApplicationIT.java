@@ -78,16 +78,25 @@ class QuineApplicationIT {
     assertThat(tablesIn("customer"))
         .contains("customers", "customer_code_counters",
             "flyway_schema_history");
+    assertThat(tablesIn("supplier"))
+        .contains("suppliers", "supplier_code_counters",
+            "flyway_schema_history");
   }
 
-  /** customer.search_key is a copy of catalog's: they must stay alike. */
+  /** The other search_key functions are copies of catalog's. */
   @Test
-  void shouldFoldTextTheSameWayInBothSchemas() {
+  void shouldFoldTextTheSameWayInEverySchema() {
     assertThat(jdbcTemplate.queryForObject(
         "SELECT count(*) FROM generate_series(1, 65535) g "
             + "WHERE g NOT BETWEEN 55296 AND 57343 "
             + "AND catalog.search_key(chr(g)) "
             + "IS DISTINCT FROM customer.search_key(chr(g))",
+        Integer.class)).isZero();
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT count(*) FROM generate_series(1, 65535) g "
+            + "WHERE g NOT BETWEEN 55296 AND 57343 "
+            + "AND catalog.search_key(chr(g)) "
+            + "IS DISTINCT FROM supplier.search_key(chr(g))",
         Integer.class)).isZero();
   }
 
@@ -142,7 +151,7 @@ class QuineApplicationIT {
         new com.zim.customer.domain.model.CustomerDetails(
             com.zim.customer.domain.model.CustomerType.INDIVIDUAL,
             new com.zim.customer.domain.valueobject.CustomerName("Awa"),
-            new com.zim.customer.domain.valueobject.PhoneNumber(phone),
+            new com.zim.shared.value.PhoneNumber(phone),
             null, null, null, null, null),
         new com.zim.shared.actor.ActorId(UUID.randomUUID()),
         UUID.randomUUID(), java.time.Instant.now());

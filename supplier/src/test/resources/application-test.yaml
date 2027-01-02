@@ -1,0 +1,14 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+    properties:
+      hibernate:
+        default_schema: supplier
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/supplier
+    schemas: supplier
+    default-schema: supplier

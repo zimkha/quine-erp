@@ -18,6 +18,9 @@ import com.zim.organization.presentation.rest.PlatformOrganizationController;
 import com.zim.organization.presentation.rest.TenantOrganizationController;
 import com.zim.organization.presentation.rest.exception.ApiExceptionHandler;
 import com.zim.shared.web.WebSharedConfiguration;
+import com.zim.supplier.infrastructure.configuration.SupplierConfiguration;
+import com.zim.supplier.presentation.rest.SupplierController;
+import com.zim.supplier.presentation.rest.exception.SupplierApiExceptionHandler;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -33,13 +36,15 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
     "com.zim.organization.infrastructure.persistence.entity",
     "com.zim.identity.infrastructure.persistence.entity",
     "com.zim.catalog.infrastructure.persistence.entity",
-    "com.zim.customer.infrastructure.persistence.entity"
+    "com.zim.customer.infrastructure.persistence.entity",
+    "com.zim.supplier.infrastructure.persistence.entity"
 })
 @EnableJpaRepositories(basePackages = {
     "com.zim.organization.infrastructure.persistence.repository",
     "com.zim.identity.infrastructure.persistence.repository",
     "com.zim.catalog.infrastructure.persistence.repository",
-    "com.zim.customer.infrastructure.persistence.repository"
+    "com.zim.customer.infrastructure.persistence.repository",
+    "com.zim.supplier.infrastructure.persistence.repository"
 })
 @Import({
     OrganizationConfiguration.class,
@@ -59,6 +64,9 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
     CustomerConfiguration.class,
     CustomerController.class,
     CustomerApiExceptionHandler.class,
+    SupplierConfiguration.class,
+    SupplierController.class,
+    SupplierApiExceptionHandler.class,
     WebSharedConfiguration.class
 })
 public class QuineApplication {

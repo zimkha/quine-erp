@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "606c13be-547c-4acd-b383-a9c2d7db439d",
     "name": "quine-erp — Organization API",
-    "description": "Test data and assertions for every endpoint: organization, users, platform administration, catalog and customers.\n\n**Run the whole collection in order** (Collection Runner or newman). Each request stores the ids that later requests need.\n\n**Authentication:** every request but registration carries a Keycloak token. The collection gets them from the dev realms (password grant, dev-only clients). The tenant, stores and role come from the database, never from a header.\n\n**Run it** against `docker compose up`, giving the platform admin password you exported:\n`newman run docs/postman/quine-erp-organization.postman_collection.json -e docs/postman/quine-erp-local.postman_environment.json --env-var platformAdminPassword=\"$QUINE_PLATFORM_ADMIN_PASSWORD\"`\n\nThrowaway owner and member passwords are generated at each run, so none is stored in this file.\n\nClients must branch on `code` only. `message` is developer-facing English (T5f).",
+    "description": "Test data and assertions for every endpoint: organization, users, platform administration, catalog, customers and suppliers.\n\n**Run the whole collection in order** (Collection Runner or newman). Each request stores the ids that later requests need.\n\n**Authentication:** every request but registration carries a Keycloak token. The collection gets them from the dev realms (password grant, dev-only clients). The tenant, stores and role come from the database, never from a header.\n\n**Run it** against `docker compose up`, giving the platform admin password you exported:\n`newman run docs/postman/quine-erp-organization.postman_collection.json -e docs/postman/quine-erp-local.postman_environment.json --env-var platformAdminPassword=\"$QUINE_PLATFORM_ADMIN_PASSWORD\"`\n\nThrowaway owner and member passwords are generated at each run, so none is stored in this file.\n\nClients must branch on `code` only. `message` is developer-facing English (T5f).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -6027,6 +6027,326 @@
           }
         }
       ]
+    },
+    {
+      "name": "12. Suppliers",
+      "item": [
+        {
+          "name": "Create → 201, code generated",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"normalised\", () => { const body = pm.response.json(); pm.expect(body.code).to.eql(\"FOU-000001\"); pm.expect(body.phone).to.eql(\"+221771234567\"); pm.expect(body.paymentTermDays).to.eql(30); pm.expect(body.status).to.eql(\"ACTIVE\"); });",
+                  "pm.collectionVariables.set(\"supplierId\", pm.response.json().supplierId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Sow Distribution\", \"phone\": \"+221 77 123-45.67\", \"city\": \"Thiès\", \"country\": \"Sénégal\", \"paymentTermDays\": 30}"
+            }
+          }
+        },
+        {
+          "name": "Same phone written another way → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is SUPPLIER_PHONE_ALREADY_EXISTS\", () => pm.expect(pm.response.json().code).to.eql(\"SUPPLIER_PHONE_ALREADY_EXISTS\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"Autre\", \"phone\": \"00221771234567\"}"
+            }
+          }
+        },
+        {
+          "name": "Reserved prefix → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"code is RESERVED_SUPPLIER_CODE\", () => pm.expect(pm.response.json().code).to.eql(\"RESERVED_SUPPLIER_CODE\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"x\", \"code\": \"fou-9\"}"
+            }
+          }
+        },
+        {
+          "name": "Payment term of half a day → 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"code is INVALID_PAYMENT_TERM\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_PAYMENT_TERM\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"x\", \"paymentTermDays\": 0.5}"
+            }
+          }
+        },
+        {
+          "name": "No name → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"code is VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Search by national number → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"one\", () => pm.expect(pm.response.json().totalElements).to.eql(1));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers?q=77 123 45 67&city=thies"
+          }
+        },
+        {
+          "name": "Unknown status → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"code is VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers?status=active"
+          }
+        },
+        {
+          "name": "Read one → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers/{{supplierId}}"
+          }
+        },
+        {
+          "name": "Another tenant's supplier → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"code is SUPPLIER_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"SUPPLIER_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenC}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers/{{supplierId}}"
+          }
+        },
+        {
+          "name": "Staff has no access → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"code is ACCESS_DENIED\", () => pm.expect(pm.response.json().code).to.eql(\"ACCESS_DENIED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers"
+          }
+        },
+        {
+          "name": "Closed organization → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"code is ORGANIZATION_CLOSED\", () => pm.expect(pm.response.json().code).to.eql(\"ORGANIZATION_CLOSED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/suppliers"
+          }
+        }
+      ]
     }
   ],
   "variable": [
@@ -6128,6 +6448,10 @@
     },
     {
       "key": "customerId",
+      "value": ""
+    },
+    {
+      "key": "supplierId",
       "value": ""
     }
   ]

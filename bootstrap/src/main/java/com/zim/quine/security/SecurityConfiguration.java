@@ -126,6 +126,11 @@ public class SecurityConfiguration {
                 "/api/customers/*/deactivation",
                 "/api/customers/*/reactivation")
             .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.GET,
+                "/api/suppliers", "/api/suppliers/*")
+            .hasAnyRole(OWNER, MANAGER)
+            .requestMatchers(HttpMethod.POST, "/api/suppliers")
+            .hasAnyRole(OWNER, MANAGER)
             // Closure, users, and anything not listed above.
             .anyRequest().hasRole(OWNER))
         .oauth2ResourceServer(server -> server

@@ -127,6 +127,10 @@ class AuthenticationEndToEndIT {
         post("/api/customers", ownerA, "{\"name\":\"Early\"}"));
     refused(409, "ORGANIZATION_PENDING_VALIDATION",
         get("/api/customers", ownerA));
+    refused(409, "ORGANIZATION_PENDING_VALIDATION",
+        post("/api/suppliers", ownerA, "{\"name\":\"Early\"}"));
+    refused(409, "ORGANIZATION_PENDING_VALIDATION",
+        get("/api/suppliers", ownerA));
     assertThat(post("/api/organizations/" + a + "/activation", ownerA, "")
         .statusCode()).isEqualTo(404);
 
@@ -258,6 +262,31 @@ class AuthenticationEndToEndIT {
             + "WHERE c.id = ?::uuid",
         String.class, customer.get("customerId").asString()))
         .isEqualTo(emailA);
+
+    // --- suppliers: same rules, and a phone a customer has is free here
+    var supplier = ok(201, post("/api/suppliers", manager, newCustomer));
+    assertThat(supplier.get("code").asString()).isEqualTo("FOU-000001");
+    String supplierPath =
+        "/api/suppliers/" + supplier.get("supplierId").asString();
+    ok(200, get(supplierPath, ownerA));
+    assertThat(ok(200, get("/api/suppliers", ownerA))
+        .get("totalElements").asInt()).isEqualTo(1);
+    // Ownership is checked first: B is still pending here.
+    refused(404, "SUPPLIER_NOT_FOUND", get(supplierPath, ownerB));
+    refused(409, "SUPPLIER_PHONE_ALREADY_EXISTS",
+        post("/api/suppliers", ownerA, newCustomer));
+    refused(403, "ACCESS_DENIED", get("/api/suppliers", staff));
+    refused(403, "ACCESS_DENIED", get(supplierPath, staff));
+    refused(403, "ACCESS_DENIED",
+        post("/api/suppliers", staff, newCustomer));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/suppliers", null));
+    refused(401, "TENANT_NOT_RESOLVED", get("/api/suppliers", admin));
+    assertThat(jdbcTemplate.queryForObject(
+        "SELECT u.email FROM supplier.suppliers s "
+            + "JOIN identity.users u ON u.id = s.created_by "
+            + "WHERE s.id = ?::uuid",
+        String.class, supplier.get("supplierId").asString()))
+        .isEqualTo(managerEmail);
 
     assertThat(storeIds(staff)).containsExactly(second);
     ok(200, get("/api/organization", manager));
